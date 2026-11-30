@@ -116,8 +116,8 @@ jobs:
       if: env.is-auto-commit == false
       uses: actions/setup-java@v6.3.0
       with:
-        distribution: 'adopt'
-        java-version: 25.0.5+100000002.0.LTS
+        distribution: 'temurin'
+        java-version: '25.0.5+100000002.0.LTS'
         cache: 'maven'
     - name: (Example Servlet) Build with Maven
       if: env.is-auto-commit == false
