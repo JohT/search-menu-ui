@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update Node.js to v26.14.0 [`#1193`](https://github.com/JohT/search-menu-ui/pull/1193)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1796058008 [`#1192`](https://github.com/JohT/search-menu-ui/pull/1192)
 - Update actions/setup-java action to v6 [`#1099`](https://github.com/JohT/search-menu-ui/pull/1099)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1795998166 [`#1191`](https://github.com/JohT/search-menu-ui/pull/1191)
