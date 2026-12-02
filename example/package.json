@@ -27,7 +27,7 @@
   "author": "JohT",
   "license": "Apache-2.0",
   "dependencies": {
-    "data-restructor": "3.4.7"
+    "data-restructor": "3.4.8"
   },
   "devDependencies": {
     "eslint": "10.16.0",
