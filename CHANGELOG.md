@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1796230907 [`#1196`](https://github.com/JohT/search-menu-ui/pull/1196)
 - Update dependency data-restructor to v3.4.9 [`#1197`](https://github.com/JohT/search-menu-ui/pull/1197)
 - Update actions/setup-node action to v7.2.0 [`#1195`](https://github.com/JohT/search-menu-ui/pull/1195)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1796106517 [`#1194`](https://github.com/JohT/search-menu-ui/pull/1194)
