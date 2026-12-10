@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1796806939 [`#1203`](https://github.com/JohT/search-menu-ui/pull/1203)
 - Update github/codeql-action action to v4.39.6 [`#1202`](https://github.com/JohT/search-menu-ui/pull/1202)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1796632866 [`#1201`](https://github.com/JohT/search-menu-ui/pull/1201)
 - Update dependency inquirer to v15 [`#1200`](https://github.com/JohT/search-menu-ui/pull/1200)
