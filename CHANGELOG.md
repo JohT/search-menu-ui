@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update github/codeql-action action to v4.39.6 [`#1202`](https://github.com/JohT/search-menu-ui/pull/1202)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1796632866 [`#1201`](https://github.com/JohT/search-menu-ui/pull/1201)
 - Update dependency inquirer to v15 [`#1200`](https://github.com/JohT/search-menu-ui/pull/1200)
 - Update data-restructor to v3.4.9 [`#1199`](https://github.com/JohT/search-menu-ui/pull/1199)
