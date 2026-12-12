@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update dependency maven to v3.10.3 [`#1206`](https://github.com/JohT/search-menu-ui/pull/1206)
 - Update dependency jasmine to v7 [`#1090`](https://github.com/JohT/search-menu-ui/pull/1090)
 - Update dependency jsdom to v31.2.0 [`#1205`](https://github.com/JohT/search-menu-ui/pull/1205)
 - Update Node.js to v26.15.0 [`#1204`](https://github.com/JohT/search-menu-ui/pull/1204)
