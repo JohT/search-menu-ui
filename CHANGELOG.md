@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update dependency inquirer to v16 [`#1209`](https://github.com/JohT/search-menu-ui/pull/1209)
 - Update dependency jsdom to v31.3.0 [`#1208`](https://github.com/JohT/search-menu-ui/pull/1208)
 - Update dependency jasmine to v7.1.0 [`#1207`](https://github.com/JohT/search-menu-ui/pull/1207)
 - Update dependency maven to v3.10.3 [`#1206`](https://github.com/JohT/search-menu-ui/pull/1206)
