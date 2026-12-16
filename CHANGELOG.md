@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1797315459 [`#1211`](https://github.com/JohT/search-menu-ui/pull/1211)
 - Update github/codeql-action action to v4.39.7 [`#1210`](https://github.com/JohT/search-menu-ui/pull/1210)
 - Update dependency inquirer to v16 [`#1209`](https://github.com/JohT/search-menu-ui/pull/1209)
 - Update dependency jsdom to v31.3.0 [`#1208`](https://github.com/JohT/search-menu-ui/pull/1208)
