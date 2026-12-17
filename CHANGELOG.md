@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update dependency eslint to v10.17.0 [`#1213`](https://github.com/JohT/search-menu-ui/pull/1213)
 - Update surefire-plugin.version to v3.7.0 [`#1214`](https://github.com/JohT/search-menu-ui/pull/1214)
 - Update dependency io.quarkus:quarkus-maven-plugin to v4.0.2 [`#1212`](https://github.com/JohT/search-menu-ui/pull/1212)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1797315459 [`#1211`](https://github.com/JohT/search-menu-ui/pull/1211)
