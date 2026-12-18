@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1797496006 [`#1217`](https://github.com/JohT/search-menu-ui/pull/1217)
 - Update dependency inquirer to v16.0.1 [`#1215`](https://github.com/JohT/search-menu-ui/pull/1215)
 - Update dependency eslint to v10.17.0 [`#1213`](https://github.com/JohT/search-menu-ui/pull/1213)
 - Update surefire-plugin.version to v3.7.0 [`#1214`](https://github.com/JohT/search-menu-ui/pull/1214)
