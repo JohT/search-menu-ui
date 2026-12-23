@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Dependency Updates
 
+- Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1798008477 [`#1221`](https://github.com/JohT/search-menu-ui/pull/1221)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1797892391 [`#1220`](https://github.com/JohT/search-menu-ui/pull/1220)
 - Update dependency inquirer to v16.0.2 [`#1219`](https://github.com/JohT/search-menu-ui/pull/1219)
 - Update registry.access.redhat.com/ubi8/ubi-minimal Docker tag to v8.10-1797829996 [`#1218`](https://github.com/JohT/search-menu-ui/pull/1218)
