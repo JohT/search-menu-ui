@@ -766,8 +766,7 @@ searchmenu.SearchMenuUI = (function () {
       //TODO could remove the original search result filter when the default option is pre selected (and its options are copied).
       if (isMenuEntryWithDefault(entry)) {
         var options = insertAtBeginningIfMissing(entry.options, entry["default"][0], equalProperties(["value"]));
-        var filterOptionsElement = createFilterOption(entry["default"][0], options, config.filtersView, config);
-        addDefaultFilterOptionModificationHandler(filterOptionsElement, options, config);
+        createFilterOption(entry["default"][0], options, config.filtersView, config, true);
       }
       onMenuEntrySelected(resultElement, handleEventWithEntriesAndConfig(entry.options, config, selectSearchResultToDisplayFilterOptions));
       onMenuEntryChosen(resultElement, handleEventWithEntriesAndConfig(entry.options, config, selectSearchResultToDisplayFilterOptions));
@@ -1122,14 +1121,12 @@ searchmenu.SearchMenuUI = (function () {
   function selectFilterOption(event, entries, config) {
     var selectedEntry = getEventTarget(event);
     var selectedEntryData = findSelectedEntry(selectedEntry.id, entries, equalProperties(["fieldName", "value"]));
-    var filterOptionsElement = createFilterOption(selectedEntryData, entries, config.filtersView, config);
-    //TODO could detect default entry if necessary and call "addDefaultFilterOptionModificationHandler" instead
-    addFilterOptionModificationHandler(filterOptionsElement, entries, config);
+    createFilterOption(selectedEntryData, entries, config.filtersView, config, false);
     preventDefaultEventHandling(event);
     returnToMainMenu(event);
   }
 
-  function createFilterOption(selectedEntryData, entries, view, config) {
+  function createFilterOption(selectedEntryData, entries, view, config, isDefault) {
     var filterElements = getListElementCountOfType(view.listEntryElementIdPrefix);
     var filterElementId = view.listEntryElementIdPrefix + "--" + (filterElements + 1);
     var filterCategory = getPropertyValueWithUndefinedDefault(selectedEntryData, "category", "");
@@ -1148,6 +1145,12 @@ searchmenu.SearchMenuUI = (function () {
     onFilterMenuEntrySelected(filterElement, handleEventWithEntriesAndConfig(entries, config, selectSearchResultToDisplayFilterOptions));
     addMainMenuNavigationHandlers(filterElement, config);
 
+    // Updating a selection replaces only the contents, so keep the original handlers.
+    if (isDefault) {
+      addDefaultFilterOptionModificationHandler(filterElement, entries, config, selectedEntryData);
+    } else {
+      addFilterOptionModificationHandler(filterElement, entries, config);
+    }
     return filterElement;
   }
 
@@ -1156,9 +1159,13 @@ searchmenu.SearchMenuUI = (function () {
     onFilterMenuEntryRemoved(filterElement, handleEventWithConfig(config, removeFilterElement));
   }
 
-  function addDefaultFilterOptionModificationHandler(filterElement, entries, config) {
+  function addDefaultFilterOptionModificationHandler(filterElement, entries, config, defaultEntry) {
     onSpaceKey(filterElement, handleEventWithEntriesAndConfig(entries, config, selectSearchResultToDisplayFilterOptions));
-    //TODO could reset elements to their default value upon deletion.
+    onFilterMenuEntryRemoved(filterElement, function (event) {
+      preventDefaultEventHandling(event);
+      var text = createListEntryInnerHtmlText(defaultEntry, config.filtersView, filterElement.id, config.resolveTemplate);
+      updateListEntryElement(filterElement, text);
+    });
   }
 
   /**

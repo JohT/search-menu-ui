@@ -642,6 +642,29 @@ describe("search.js", function () {
     });
 
     describe("should recognize key events on search filter elements and", function () {
+      function changeAndResetDefaultFilter(key) {
+        inputSearchCharacter("X");
+        arrowKeyDownOnElementId(config.inputElementId);
+        var filter = getFirstFilterElement();
+        expect(filter.innerHTML).toContain("account overview");
+        selectFilterOptionNr(3);
+        expect(filter.innerHTML).toContain("debit interest");
+
+        keyDownOnElementId(filter.id, key);
+
+        expect(filter.innerHTML).toContain("account overview");
+        expect(filter.innerHTML).not.toContain("debit interest");
+        expect(documentElements[config.filtersView.listParentElementId].childNodes.length).toEqual(1);
+      }
+
+      it("should restore a preselected filter with Backspace", function () {
+        changeAndResetDefaultFilter("Backspace");
+      });
+
+      it("should restore a preselected filter with Delete", function () {
+        changeAndResetDefaultFilter("Delete");
+      });
+
       it("should delete selected filter option when backspace key is pressed", function () {
         selectFirstFilterOption();
         var selectedFilterOptionsCount = documentElements[config.filtersView.listParentElementId].childNodes.length;
