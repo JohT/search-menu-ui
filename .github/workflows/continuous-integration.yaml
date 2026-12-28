@@ -14,11 +14,32 @@ jobs:
     env: 
       CI_COMMIT_MESSAGE: Continuous Integration Build Artifacts
       CI_COMMIT_AUTHOR: ${{ github.event.repository.name }} Continuous Integration
+    outputs:
+      is-trusted: ${{ steps.set-trusted.outputs.result }}
     steps:
+    - name: Determine if this is a trusted build (main repo or internal PR)
+      id: set-trusted
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        REPO: ${{ github.repository }}
+      run: |
+        if [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPO" == "$REPO" ]] || \
+           [[ "$EVENT_NAME" == "push" && "$REPO" == "JohT/search-menu-ui" ]]; then
+          echo "result=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "result=false" >> "$GITHUB_OUTPUT"
+        fi
     - uses: actions/checkout@v7.0.1
+      if: steps.set-trusted.outputs.result == 'true'
       with:
         ref: ${{ github.event.pull_request.head.ref }}
         token: ${{ secrets.WORKFLOW_GIT_ACCESS_TOKEN }}
+        fetch-depth: 0 # checkout full GIT history for auto-changelog
+    - uses: actions/checkout@v7.0.1
+      if: steps.set-trusted.outputs.result == 'false'
+      with:
+        ref: ${{ github.event.pull_request.head.ref }}
         fetch-depth: 0 # checkout full GIT history for auto-changelog
 
     - name: Get GIT tags for auto-changelog generation (startingVersion config option)
