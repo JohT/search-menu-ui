@@ -790,6 +790,57 @@ describe("search.js", function () {
     });
 
     describe("should trigger search and", function () {
+      it("should show a non-selectable message when conversion yields no results", function () {
+        config.convertData = function () { return []; };
+        inputSearchCharacter("X");
+        var message = getResultViewParentElement().firstChild;
+        expect(message.textContent).toEqual("no results found");
+        expect(message.id).toEqual("");
+        expect(message.hasAttribute("tabindex")).toBeFalse();
+        expect(getResultViewElement().className).toContain("show");
+      });
+
+      it("should show a 404 message as plain text and replace it on success", function () {
+        config.noResultsMessage = "<b>Nothing here</b>";
+        config.convertData = jasmine.createSpy("converter").and.callFake(function (data) { return data; });
+        config.triggerSearch = function (parameters, onSuccess, onFailure) {
+          onFailure("Not Found", 404);
+        };
+        inputSearchCharacter("X");
+        var list = getResultViewParentElement();
+        expect(config.convertData).not.toHaveBeenCalled();
+        expect(list.textContent).toEqual(config.noResultsMessage);
+        expect(list.getElementsByTagName("b").length).toEqual(0);
+        config.triggerSearch = searchService;
+        inputSearchCharacter("Y");
+        expect(config.convertData).toHaveBeenCalledWith(searchResultData);
+        expect(list.firstChild.id).toEqual("result--1");
+        expect(list.textContent).not.toContain(config.noResultsMessage);
+      });
+
+      it("should ignore responses from a previous search even if the same text is entered again", function () {
+        config.triggerSearch = jasmine.createSpy("delayedSearch");
+        inputSearchCharacter("X");
+        var previous = config.triggerSearch.calls.mostRecent().args;
+        eraseInputSearchText();
+        inputSearchCharacter("X");
+        config.triggerSearch.calls.mostRecent().args[1](searchResultData);
+        var results = getResultViewParentElement().innerHTML;
+        previous[1]([]);
+        previous[2]("", 404);
+        expect(getResultViewParentElement().innerHTML).toEqual(results);
+      });
+
+      it("should not treat server or network errors as empty results", function () {
+        config.triggerSearch = jasmine.createSpy("failedSearch");
+        inputSearchCharacter("X");
+        var onFailure = config.triggerSearch.calls.mostRecent().args[2];
+        onFailure("", 500);
+        expect(getResultViewParentElement().textContent).not.toContain(config.noResultsMessage);
+        onFailure("", 0);
+        expect(getResultViewParentElement().textContent).not.toContain(config.noResultsMessage);
+      });
+
       it("should update search when input text character is entered", function () {
         searchResultData = [];
         inputSearchCharacter("X");
@@ -807,7 +858,7 @@ describe("search.js", function () {
       it("should add search text as search parameters", function () {
         searchResultData = [];
         inputSearchCharacter("X");
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X" }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X" }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should add predefined parameters of callback as search parameters", function () {
@@ -816,7 +867,7 @@ describe("search.js", function () {
           parameters.constantNumber = 123;
         });
         inputSearchCharacter("X");
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", constantNumber: 123 }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", constantNumber: 123 }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should use filter view elements as search parameters", function () {
@@ -830,8 +881,10 @@ describe("search.js", function () {
 
         inputSearchCharacter("X");
 
+        expect(child.parentNode).toBe(documentElements[config.filtersView.listParentElementId]);
+        expect(getResultViewParentElement().textContent).toEqual("no results found");
         expect(document.getElementById).toHaveBeenCalledWith(config.filtersView.listParentElementId);
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", testFilterParameter: "testFilterValue" }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", testFilterParameter: "testFilterValue" }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should wait the configured amount of time (waitBeforeSearch) before search is updated", function () {

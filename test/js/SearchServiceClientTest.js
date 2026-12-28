@@ -149,6 +149,17 @@ describe("search-service-client HttpSearchConfig", function () {
       expect(usedUrl).toEqual(httpSearchConfig.searchUrlTemplate);
     });
 
+    it("should report a 404 without parsing the response as search results", function () {
+      httpRequest.status = 404;
+      httpRequest.responseText = "Not Found";
+      var onSuccess = jasmine.createSpy("onSuccess");
+      var onFailure = jasmine.createSpy("onFailure");
+      httpClientUnderTest.search(searchParameters, onSuccess, onFailure);
+      httpRequest.onreadystatechange();
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(onFailure).toHaveBeenCalledWith("Not Found", 404);
+    });
+
     it("should report failed communication", function () {
       httpRequest.status = 503;
       var successful = false;
