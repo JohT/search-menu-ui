@@ -1656,10 +1656,8 @@ searchmenu.SearchMenuUI = (function () {
    */
   function createListEntryInnerHtmlText(entry, view, id, resolveTemplate) {
     //TODO should limit length of resolved variables
-    var text = resolveTemplate(view.listEntryTextTemplate, entry);
-    if (typeof entry.summaries !== "undefined") {
-      text = resolveTemplate(view.listEntrySummaryTemplate, entry);
-    }
+    var template = typeof entry.summaries === "undefined" ? view.listEntryTextTemplate : view.listEntrySummaryTemplate;
+    var text = resolveTemplate(template, entry);
     var json = JSON.stringify(entry); //needs to be without spaces
     text += '<p id="' + id + '--fields" style="display: none">' + json + "</p>";
     return text;

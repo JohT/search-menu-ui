@@ -48,12 +48,15 @@ describe("Search menu with a page and a search service", function () {
     matches.setAttribute("data-entry-template", "<b>{{value}}</b>");
     matches.setAttribute("data-summary-template", "{{summaries[0].value}}");
     matches.setAttribute("data-class-template", "item {{category}}");
-    results.push({ category: "author", summaries: [{ value: "Jane" }] });
+    var author = { category: "author", summaries: [{ value: "Jane" }] };
+    results.push(author);
+    spyOn(api.config, "resolveTemplate").and.callThrough();
     api.start();
     type("book");
     expect(matches.firstChild.firstChild.textContent).toEqual("42");
     expect(matches.lastChild.firstChild.nodeValue).toEqual("Jane");
     expect(matches.lastChild.className).toEqual("item author");
+    expect(api.config.resolveTemplate).not.toHaveBeenCalledWith("<b>{{value}}</b>", author);
   });
 
   it("should read the other lists independently and ignore empty attributes", function () {
