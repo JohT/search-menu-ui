@@ -30,16 +30,19 @@ jobs:
         else
           echo "result=false" >> "$GITHUB_OUTPUT"
         fi
-    - uses: actions/checkout@v7.0.1
+    - name: Checkout (origin)
       if: steps.set-trusted.outputs.result == 'true'
+      uses: actions/checkout@v7.0.1
       with:
         ref: ${{ github.event.pull_request.head.ref }}
         token: ${{ secrets.WORKFLOW_GIT_ACCESS_TOKEN }}
         fetch-depth: 0 # checkout full GIT history for auto-changelog
-    - uses: actions/checkout@v7.0.1
+    - name: Checkout (fork)
       if: steps.set-trusted.outputs.result == 'false'
+      uses: actions/checkout@v7.0.1
       with:
-        ref: ${{ github.event.pull_request.head.ref }}
+        repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
+        ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
         fetch-depth: 0 # checkout full GIT history for auto-changelog
 
     - name: Get GIT tags for auto-changelog generation (startingVersion config option)
