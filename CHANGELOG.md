@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
+- Fix failing fork checkout due to wrong ref/repo [`#1229`](https://github.com/JohT/search-menu-ui/pull/1229)
 - Skip auto-commit and token on fork builds [`#1225`](https://github.com/JohT/search-menu-ui/pull/1225)
 - Pin dependency java-jdk to 25.0.4+7.0.LTS [`#1119`](https://github.com/JohT/search-menu-ui/pull/1119)
 - Update Quarkus [`#1043`](https://github.com/JohT/search-menu-ui/pull/1043)
