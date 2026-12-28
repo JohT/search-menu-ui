@@ -1110,6 +1110,8 @@ searchmenu.SearchMenuUI = (function () {
     }
   }
 
+  var sameFilterOption = equalProperties(["fieldName", "value"]);
+
   /**
    * Gets called when a filter option is selected and copies it into the filter view, where all selected filters are collected.
    * @param {Event} event 
@@ -1120,7 +1122,7 @@ searchmenu.SearchMenuUI = (function () {
    */
   function selectFilterOption(event, entries, config) {
     var selectedEntry = getEventTarget(event);
-    var selectedEntryData = findSelectedEntry(selectedEntry.id, entries, equalProperties(["fieldName", "value"]));
+    var selectedEntryData = findSelectedEntry(selectedEntry.id, entries, sameFilterOption);
     createFilterOption(selectedEntryData, entries, config.filtersView, config, false);
     preventDefaultEventHandling(event);
     returnToMainMenu(event);
@@ -1133,9 +1135,7 @@ searchmenu.SearchMenuUI = (function () {
     var filterElement = getListEntryByFieldName(filterCategory, selectedEntryData.fieldName, view.listParentElementId);
     var isAlreadyExistingFilter = filterElement != null;
     if (isAlreadyExistingFilter) {
-      var updatedText = createListEntryInnerHtmlText(selectedEntryData, view, filterElement.id, config.resolveTemplate);
-      filterElement = updateListEntryElement(filterElement, updatedText);
-      return filterElement;
+      return updateFilterOption(filterElement, selectedEntryData, view, config);
     }
     var filterElementText = createListEntryInnerHtmlText(selectedEntryData, view, filterElementId, config.resolveTemplate);
     filterElement = createListEntryElement(selectedEntryData, view, filterElementId, filterElementText);
@@ -1145,12 +1145,24 @@ searchmenu.SearchMenuUI = (function () {
     onFilterMenuEntrySelected(filterElement, handleEventWithEntriesAndConfig(entries, config, selectSearchResultToDisplayFilterOptions));
     addMainMenuNavigationHandlers(filterElement, config);
 
-    // Updating a selection replaces only the contents, so keep the original handlers.
     if (isDefault) {
-      addDefaultFilterOptionModificationHandler(filterElement, entries, config, selectedEntryData);
+      filterElement.defaultFilter = { entry: selectedEntryData, isSelected: true };
+      addDefaultFilterOptionModificationHandler(filterElement, entries, config);
     } else {
       addFilterOptionModificationHandler(filterElement, entries, config);
     }
+    return filterElement;
+  }
+
+  function updateFilterOption(filterElement, entry, view, config) {
+    var defaultFilter = filterElement.defaultFilter;
+    if (defaultFilter) {
+      defaultFilter.isSelected = sameFilterOption(entry, defaultFilter.entry);
+      if (defaultFilter.isSelected) {
+        removeClass("inactive", filterElement);
+      }
+    }
+    filterElement.innerHTML = createListEntryInnerHtmlText(entry, view, filterElement.id, config.resolveTemplate);
     return filterElement;
   }
 
@@ -1159,12 +1171,18 @@ searchmenu.SearchMenuUI = (function () {
     onFilterMenuEntryRemoved(filterElement, handleEventWithConfig(config, removeFilterElement));
   }
 
-  function addDefaultFilterOptionModificationHandler(filterElement, entries, config, defaultEntry) {
-    onSpaceKey(filterElement, handleEventWithEntriesAndConfig(entries, config, selectSearchResultToDisplayFilterOptions));
+  function addDefaultFilterOptionModificationHandler(filterElement, entries, config) {
+    // Bind once. Space follows the current selection, but deletion always restores the default.
+    onSpaceKey(filterElement, function (event) {
+      if (filterElement.defaultFilter.isSelected) {
+        selectSearchResultToDisplayFilterOptions(event, entries, config);
+      } else {
+        toggleFilterEntry(event, config);
+      }
+    });
     onFilterMenuEntryRemoved(filterElement, function (event) {
       preventDefaultEventHandling(event);
-      var text = createListEntryInnerHtmlText(defaultEntry, config.filtersView, filterElement.id, config.resolveTemplate);
-      updateListEntryElement(filterElement, text);
+      updateFilterOption(filterElement, filterElement.defaultFilter.entry, config.filtersView, config);
     });
   }
 
@@ -1527,19 +1545,6 @@ searchmenu.SearchMenuUI = (function () {
       return 0;
     }
     return firstListEntry.parentElement.childNodes.length;
-  }
-
-  /**
-   * Updates an already existing list entry element to be used for search results, filter options, details and filters.
-   *
-   * @param {Node} already existing element
-   * @param {String} text updated element text
-   * @protected
-   * @memberof module:searchmenu.SearchMenuUI
-   */
-  function updateListEntryElement(existingElement, text) {
-    existingElement.innerHTML = text;
-    return existingElement;
   }
 
   /**

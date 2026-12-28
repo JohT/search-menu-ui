@@ -642,19 +642,62 @@ describe("search.js", function () {
     });
 
     describe("should recognize key events on search filter elements and", function () {
-      function changeAndResetDefaultFilter(key) {
+      function changeDefaultFilter() {
         inputSearchCharacter("X");
         arrowKeyDownOnElementId(config.inputElementId);
         var filter = getFirstFilterElement();
         expect(filter.innerHTML).toContain("account overview");
         selectFilterOptionNr(3);
         expect(filter.innerHTML).toContain("debit interest");
+        return filter;
+      }
+
+      it("should open the options with Space while the default is selected", function () {
+        inputSearchCharacter("X");
+        var filter = getFirstFilterElement();
+        keyDownOnElementId(filter.id, " ");
+        expect(getFilterOptionsViewElement().className).toContain("show");
+        expect(filter.className).not.toContain("inactive");
+      });
+
+      it("should toggle a changed default with Space without opening the options", function () {
+        var filter = changeDefaultFilter();
+        keyDownOnElementId(filter.id, " ");
+        expect(filter.className).toContain("inactive");
+        expect(getFilterOptionsViewElement().className).not.toContain("show");
+
+        keyCodeDownOnElementId(filter.id, 32);
+        expect(filter.className).not.toContain("inactive");
+        expect(filter.innerHTML).toContain("debit interest");
+      });
+
+      it("should open the options with Space again after selecting the default manually", function () {
+        var filter = changeDefaultFilter();
+        keyDownOnElementId(filter.id, "Spacebar");
+        expect(filter.className).toContain("inactive");
+        arrowKeyRightOnElementId(filter.id);
+        keyDownOnElementId(getFirstFilterOptionElementOfResultId(filter.id).id, "Enter");
+
+        expect(filter.innerHTML).toContain("account overview");
+        expect(filter.className).not.toContain("inactive");
+        keyDownOnElementId(filter.id, " ");
+        expect(getFilterOptionsViewElement().className).toContain("show");
+      });
+
+      function changeAndResetDefaultFilter(key) {
+        var filter = changeDefaultFilter();
+        keyDownOnElementId(filter.id, " ");
+        expect(filter.className).toContain("inactive");
 
         keyDownOnElementId(filter.id, key);
 
         expect(filter.innerHTML).toContain("account overview");
         expect(filter.innerHTML).not.toContain("debit interest");
+        expect(filter.className).not.toContain("inactive");
         expect(documentElements[config.filtersView.listParentElementId].childNodes.length).toEqual(1);
+        keyDownOnElementId(filter.id, " ");
+        expect(getFilterOptionsViewElement().className).toContain("show");
+        expect(filter.className).not.toContain("inactive");
       }
 
       it("should restore a preselected filter with Backspace", function () {
