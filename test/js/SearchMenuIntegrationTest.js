@@ -110,4 +110,118 @@ describe("Search menu with a page and a search service", function () {
     expect(followLink("{{baseurl}}?host={{domain}}&src={{domain}}"))
       .toEqual("https://example.org:8443/catalog/?host=example.org:8443&src=example.org:8443");
   });
+
+  describe("repeating searches after a filter change", function () {
+    function filter(name) {
+      return { displayName: name, options: [
+        { fieldName: name, value: "a" }, { fieldName: name, value: "b" }
+      ] };
+    }
+
+    beforeEach(function () {
+      results = [filter("color"), filter("size")];
+    });
+
+    function choose(index, option) {
+      var id = "result--" + index;
+      press(id, "ArrowRight");
+      press(id + "--filter--" + option, "Enter");
+    }
+
+    it("should not repeat searches unless configured", function () {
+      api.start();
+      type("book");
+      choose(1, 1);
+      jasmine.clock().tick(1000);
+      expect(service.calls.count()).toEqual(1);
+    });
+
+    it("should wait for the last choice and include both filters", function () {
+      api.waitBeforeRepeatedSearch(50).start();
+      type("book");
+      choose(1, 1);
+      jasmine.clock().tick(40);
+      choose(2, 2);
+      jasmine.clock().tick(49);
+      expect(service.calls.count()).toEqual(1);
+      jasmine.clock().tick(1);
+      expect(service.calls.count()).toEqual(2);
+      expect(document.activeElement).toBe(input);
+      expect(service.calls.mostRecent().args[0]).toEqual({ searchtext: "book", color: "a", size: "b" });
+    });
+
+    it("should preserve a changed default without triggering another search", function () {
+      results[0]["default"] = [results[0].options[0]];
+      api.waitBeforeRepeatedSearch(0).start();
+      type("book");
+      expect(service.calls.count()).toEqual(1);
+      choose(1, 2);
+      jasmine.clock().tick(100);
+      expect(service.calls.count()).toEqual(2);
+      expect(service.calls.mostRecent().args[0].color).toEqual("b");
+      expect(JSON.parse(document.getElementById("filter--1--fields").textContent).value).toEqual("b");
+    });
+
+    it("should use the latest value, activation and removal of a filter", function () {
+      api.waitBeforeRepeatedSearch(20).start();
+      type("book");
+      choose(1, 1);
+      choose(1, 2);
+      press("filter--1", " ");
+      jasmine.clock().tick(20);
+      expect(service.calls.mostRecent().args[0]).toEqual({ searchtext: "book" });
+      press("filter--1", " ");
+      jasmine.clock().tick(20);
+      expect(service.calls.mostRecent().args[0].color).toEqual("b");
+      press("filter--1", "Delete");
+      jasmine.clock().tick(20);
+      expect(service.calls.count()).toEqual(4);
+      expect(service.calls.mostRecent().args[0]).toEqual({ searchtext: "book" });
+    });
+
+    it("should cancel a pending repeat when typing or clearing the input", function () {
+      api.waitBeforeRepeatedSearch(50).start();
+      type("book");
+      choose(1, 1);
+      type("books");
+      jasmine.clock().tick(60);
+      expect(service.calls.count()).toEqual(2);
+      expect(service.calls.mostRecent().args[0].searchtext).toEqual("books");
+      choose(1, 2);
+      type("");
+      jasmine.clock().tick(60);
+      expect(service.calls.count()).toEqual(2);
+    });
+
+    it("should not reopen the menu after Escape or leaving the search area", function () {
+      api.waitBeforeRepeatedSearch(1000).start();
+      type("book");
+      choose(1, 1);
+      press("searchinputtext", "Escape");
+      jasmine.clock().tick(1100);
+      expect(service.calls.count()).toEqual(1);
+      type("book");
+      choose(1, 2);
+      document.activeElement.blur();
+      jasmine.clock().tick(1100);
+      expect(service.calls.count()).toEqual(2);
+      expect(document.getElementById("searchresults").className).not.toContain("show");
+    });
+
+    it("should ignore an older response arriving after a repeat", function () {
+      api.waitBeforeRepeatedSearch(0).start();
+      type("book");
+      service.and.stub();
+      choose(1, 1);
+      jasmine.clock().tick(1);
+      var first = service.calls.mostRecent().args[1];
+      press("filter--1", "Delete");
+      jasmine.clock().tick(1);
+      service.calls.mostRecent().args[1]([{ displayName: "Current" }]);
+      first([{ displayName: "Stale" }]);
+      var matches = document.getElementById("searchmatches");
+      expect(matches.children.length).toEqual(1);
+      expect(matches.textContent).toContain("Current");
+    });
+  });
 });

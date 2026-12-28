@@ -261,6 +261,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
  * @property {module:searchmenu.SearchViewDescription} filterOptionsView describes the filter options view
  * @property {module:searchmenu.SearchViewDescription} filtersView describes the filters view
  * @property {string} [waitBeforeClose=700] timeout in milliseconds when search is closed after blur (loss of focus) (default=700)
+ * @property {number} [waitBeforeRepeatedSearch] delay after the last filter change, disabled by default
  * @property {string} [waitBeforeSearch=500] time in milliseconds to wait until typing is finished and search starts (default=500)
  * @property {string} [waitBeforeMouseOver=700] time in milliseconds to wait until mouse over opens details (default=700)
  */
@@ -302,6 +303,7 @@ searchmenu.SearchMenuAPI = (function () {
       filtersView: defaultFiltersView(),
       waitBeforeClose: 700,
       waitBeforeSearch: 500,
+      waitBeforeRepeatedSearch: null,
       waitBeforeMouseOver: 700
     };
     // Keep the built-in views separate from any replacement supplied via the API.
@@ -481,6 +483,16 @@ searchmenu.SearchMenuAPI = (function () {
      */
     this.waitBeforeSearch = function (ms) {
       this.config.waitBeforeSearch = ms;
+      return this;
+    };
+
+    /**
+     * Repeat the current search after the last filter change.
+     * @param {number} ms Delay in milliseconds. Pass zero for the next timer tick.
+     * @returns module:searchmenu.SearchMenuAPI
+     */
+    this.waitBeforeRepeatedSearch = function (ms) {
+      this.config.waitBeforeRepeatedSearch = typeof ms === "number" && isFinite(ms) && ms >= 0 ? ms : null;
       return this;
     };
     /**
@@ -685,31 +697,52 @@ searchmenu.SearchMenuUI = (function () {
      */
     this.waitBeforeSearchTimer = null;
 
+    var menu = this;
     var search = document.getElementById(config.inputElementId);
+    var revision = 0;
+
+    function cancelSearch() {
+      window.clearTimeout(menu.waitBeforeSearchTimer);
+      revision += 1;
+    }
+
+    function scheduleSearch(text, delay) {
+      cancelSearch();
+      var request = revision;
+      menu.currentSearchText = text;
+      menu.waitBeforeSearchTimer = window.setTimeout(function () {
+        updateSearch(text, config, function () {
+          return request === revision;
+        });
+      }, delay);
+    }
+
+    config.repeatSearch = function () {
+      if (config.waitBeforeRepeatedSearch != null && search.value) {
+        scheduleSearch(search.value, config.waitBeforeRepeatedSearch);
+      }
+    };
+
     onEscapeKey(search, function (event) {
+      cancelSearch();
+      menu.currentSearchText = "";
       getEventTarget(event).value = "";
       hideMenu(config);
     });
     onArrowDownKey(search, handleEventWithConfig(config, focusFirstResult));
     addEvent("keyup", search, function (event) {
-      if (this.waitBeforeSearchTimer !== null) {
-        clearTimeout(this.waitBeforeSearchTimer);
+      var text = getEventTarget(event).value;
+      if (text !== menu.currentSearchText || text === "") {
+        scheduleSearch(text, config.waitBeforeSearch);
       }
-      var newSearchText = getEventTarget(event).value;
-      this.waitBeforeSearchTimer = window.setTimeout(function () {
-        if (newSearchText !== this.currentSearchText || this.currentSearchText === "") {
-          updateSearch(newSearchText, config);
-          this.currentSearchText = newSearchText;
-        }
-      }, config.waitBeforeSearch);
     });
 
     var searchareaElement = document.getElementById(config.searchAreaElementId);
     addEvent("focusin", searchareaElement, function () {
       var searchInputElement = document.getElementById(config.inputElementId);
       if (searchInputElement.value !== "") {
-        if (this.focusOutTimer != null) {
-          clearTimeout(this.focusOutTimer);
+        if (menu.focusOutTimer != null) {
+          window.clearTimeout(menu.focusOutTimer);
         }
         //TODO should only show results if there are some
         //TODO could add a "spinner" when search is running
@@ -717,31 +750,39 @@ searchmenu.SearchMenuUI = (function () {
       }
     });
     addEvent("focusout", searchareaElement, function () {
-      this.focusOutTimer = window.setTimeout(function () {
+      menu.focusOutTimer = window.setTimeout(function () {
+        cancelSearch();
+        menu.currentSearchText = "";
         hideMenu(config);
       }, config.waitBeforeClose);
     });
   };
 
-  function updateSearch(searchText, config) {
+  function updateSearch(searchText, config, isCurrentSearch) {
     var matchList = document.getElementById(config.resultsView.listParentElementId);
+    // A repeat can replace the result that currently has keyboard focus.
+    if (document.activeElement && matchList.contains(document.activeElement)) {
+      document.getElementById(config.inputElementId).focus();
+    }
     matchList.innerHTML = "";
     if (searchText.length === 0) {
       hideMenu(config);
       return;
     }
     show(config.resultsView.viewElementId);
-    getSearchResults(searchText, config);
+    getSearchResults(searchText, config, isCurrentSearch);
   }
 
-  function getSearchResults(searchText, config) {
-    //TODO should "retrigger" search when new filter options are selected (after each?)
+  function getSearchResults(searchText, config, isCurrentSearch) {
     var searchParameters = getSelectedOptions(config.filtersView.listParentElementId);
     searchParameters[config.searchTextParameterName] = searchText;
     config.addPredefinedParametersTo(searchParameters);
     //TODO could provide optional build in search text highlighting
     config.triggerSearch(searchParameters, function (jsonResult) {
-      displayResults(config.convertData(jsonResult), config);
+      // A response for an earlier query or filter selection may arrive last.
+      if (isCurrentSearch()) {
+        displayResults(config.convertData(jsonResult), config);
+      }
     });
     //TODO should provide some info if search fails (service temporary unavailable, ...)
   }
@@ -779,7 +820,7 @@ searchmenu.SearchMenuUI = (function () {
       //TODO could skip sub menu, if there is only one option (with/without being default).
       //TODO could be used for constants (pre selected single filter options) like "tenant-number", "current-account"
       //TODO could remove the original search result filter when the default option is pre selected (and its options are copied).
-      if (isMenuEntryWithDefault(entry)) {
+      if (isMenuEntryWithDefault(entry) && !selectedFilter(entry["default"][0], config.filtersView)) {
         var options = insertAtBeginningIfMissing(entry.options, entry["default"][0], equalProperties(["value"]));
         createFilterOption(entry["default"][0], options, config.filtersView, config, true);
       }
@@ -842,6 +883,11 @@ searchmenu.SearchMenuUI = (function () {
 
   function isMenuEntryWithOptions(entry) {
     return typeof entry.options !== "undefined";
+  }
+
+  function selectedFilter(entry, view) {
+    var category = getPropertyValueWithUndefinedDefault(entry, "category", "");
+    return getListEntryByFieldName(category, entry.fieldName, view.listParentElementId);
   }
 
   function isMenuEntryWithDefault(entry) {
@@ -1141,13 +1187,13 @@ searchmenu.SearchMenuUI = (function () {
     createFilterOption(selectedEntryData, entries, config.filtersView, config, false);
     preventDefaultEventHandling(event);
     returnToMainMenu(event);
+    config.repeatSearch();
   }
 
   function createFilterOption(selectedEntryData, entries, view, config, isDefault) {
     var filterElements = getListElementCountOfType(view.listEntryElementIdPrefix);
     var filterElementId = view.listEntryElementIdPrefix + "--" + (filterElements + 1);
-    var filterCategory = getPropertyValueWithUndefinedDefault(selectedEntryData, "category", "");
-    var filterElement = getListEntryByFieldName(filterCategory, selectedEntryData.fieldName, view.listParentElementId);
+    var filterElement = selectedFilter(selectedEntryData, view);
     var isAlreadyExistingFilter = filterElement != null;
     if (isAlreadyExistingFilter) {
       return updateFilterOption(filterElement, selectedEntryData, view, config);
@@ -1182,7 +1228,12 @@ searchmenu.SearchMenuUI = (function () {
   }
 
   function addFilterOptionModificationHandler(filterElement, entries, config) {
-    onSpaceKey(filterElement, toggleFilterEntry);
+    // Replacing the contents of a filter keeps its existing key handlers.
+    if (filterElement.hasModificationHandlers) {
+      return;
+    }
+    filterElement.hasModificationHandlers = true;
+    onSpaceKey(filterElement, handleEventWithConfig(config, toggleFilterEntry));
     onFilterMenuEntryRemoved(filterElement, handleEventWithConfig(config, removeFilterElement));
   }
 
@@ -1489,16 +1540,18 @@ searchmenu.SearchMenuUI = (function () {
    * @protected
    * @memberof module:searchmenu.SearchMenuUI
    */
-  function toggleFilterEntry(event) {
+  function toggleFilterEntry(event, config) {
     preventDefaultEventHandling(event);
     var filterElement = getEventTarget(event);
     toggleClass("inactive", filterElement);
+    config.repeatSearch();
   }
 
   function removeFilterElement(event, config) {
     preventDefaultEventHandling(event);
     focusPreviousSearchResult(event, config);
     removeChildElement(event);
+    config.repeatSearch();
   }
 
   /**

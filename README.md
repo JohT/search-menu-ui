@@ -126,6 +126,16 @@ If e.g. "Account Overview" is selected, a click on the first result will open th
 Since navigation targets are searchable, it is possible to search for a field inside the application, listing the views where it can be found, selecting the right one and then searching
 for e.g. an account, that should be shown in the previously selected view. Since the url templates are all provided by data, only data needs to be updated when a url changes.
 
+### Repeat a search when filters change
+
+By default, selecting a filter does not send another request.
+To repeat the current search when a filter is selected, toggled or removed,
+call `.waitBeforeRepeatedSearch(300)` on the builder before `.start()`.
+
+The delay in milliseconds restarts after each change, so several choices can share one request.
+Use `0` to search on the next timer tick. The menu keeps the selected value when a response
+contains the same filter with a default, and ignores responses for superseded searches.
+
 ### Page variables in URL templates
 
 In a filter's `urltemplate`, `{{domain}}` is the current host including the port.
