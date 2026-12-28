@@ -75,6 +75,11 @@ describe("search.js SearchMenuApi", function () {
         var resultingSearchUi = searchMenuApiUnderTest.searchTextParameterName().start();
         expect(resultingSearchUi.config.searchTextParameterName).toEqual("searchtext");
       });
+
+      it("should use `search failed ({{errorDetails}})` as default searchFailedMessageTemplate", function () {
+        var resultingSearchUi = searchMenuApiUnderTest.start();
+        expect(resultingSearchUi.config.searchFailedMessageTemplate).toEqual("search failed ({{errorDetails}})");
+      });
     });
 
     describe("has default values for timings and", function () {
@@ -262,6 +267,13 @@ describe("search.js SearchMenuApi", function () {
       searchMenuApiUnderTest.searchTextParameterName(expectedValue);
       var resultingSearchUi = searchMenuApiUnderTest.start();
       expect(resultingSearchUi.config.searchTextParameterName).toEqual(expectedValue);
+    });
+
+    it("should use the specified searchFailedMessageTemplate", function () {
+      var expectedValue = "Suche fehlgeschlagen ({{httpStatus}})";
+      searchMenuApiUnderTest.searchFailedMessageTemplate(expectedValue);
+      var resultingSearchUi = searchMenuApiUnderTest.start();
+      expect(resultingSearchUi.config.searchFailedMessageTemplate).toEqual(expectedValue);
     });
 
     it("should use the specified value of waitBeforeClose", function () {

@@ -741,7 +741,7 @@ describe("search.js", function () {
       it("should add search text as search parameters", function () {
         searchResultData = [];
         inputSearchCharacter("X");
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X" }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X" }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should add predefined parameters of callback as search parameters", function () {
@@ -750,7 +750,7 @@ describe("search.js", function () {
           parameters.constantNumber = 123;
         });
         inputSearchCharacter("X");
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", constantNumber: 123 }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", constantNumber: 123 }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should use filter view elements as search parameters", function () {
@@ -765,7 +765,7 @@ describe("search.js", function () {
         inputSearchCharacter("X");
 
         expect(document.getElementById).toHaveBeenCalledWith(config.filtersView.listParentElementId);
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", testFilterParameter: "testFilterValue" }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", testFilterParameter: "testFilterValue" }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should wait the configured amount of time (waitBeforeSearch) before search is updated", function () {
@@ -773,6 +773,67 @@ describe("search.js", function () {
         inputSearchCharacter("X");
 
         expect(window.setTimeout).toHaveBeenCalledWith(jasmine.any(Function), config.waitBeforeSearch);
+      });
+    });
+
+    describe("should show a message when search fails and", function () {
+      function failWith(httpStatus) {
+        searchService.and.callFake(function (searchParameters, onSearchResultsAvailable, onSearchFailed) {
+          onSearchFailed("<b>response body</b>", httpStatus);
+        });
+      }
+
+      afterEach(function () {
+        searchService.and.callFake(function (searchParameters, onSearchResultsAvailable) {
+          onSearchResultsAvailable(searchResultData);
+        });
+      });
+
+      it("should contain the status code by default", function () {
+        failWith(503);
+        inputSearchCharacter("X");
+        expect(getResultViewParentElement().textContent).toEqual("search failed (status code 503)");
+        expect(getResultViewElement().className).toContain("show");
+      });
+
+      it("should tell that the service isn't reachable if there was no response", function () {
+        failWith(0);
+        inputSearchCharacter("X");
+        expect(getResultViewParentElement().textContent).toEqual("search failed (service not reachable)");
+      });
+
+      it("should use the configured message as plain text", function () {
+        config.searchFailedMessageTemplate = "<i>Fehler {{httpStatus}}</i>";
+        failWith(500);
+        inputSearchCharacter("X");
+        expect(getResultViewParentElement().textContent).toEqual("<i>Fehler 500</i>");
+      });
+
+      it("should only show the message of the latest search", function () {
+        failWith(503);
+        inputSearchCharacter("X");
+        failWith(500);
+        inputSearchCharacter("XY");
+        expect(getResultViewParentElement().childNodes.length).toEqual(1);
+        expect(getResultViewParentElement().textContent).toEqual("search failed (status code 500)");
+      });
+
+      it("shouldn't leave the search input when arrow key down is pressed", function () {
+        failWith(503);
+        inputSearchCharacter("X");
+        arrowKeyDownOnElementId(config.inputElementId);
+        expect(getSearchInputTextElement().blur).not.toHaveBeenCalled();
+      });
+
+      it("should replace the message with the results of the next successful search", function () {
+        failWith(503);
+        inputSearchCharacter("X");
+        searchService.and.callFake(function (searchParameters, onSearchResultsAvailable) {
+          onSearchResultsAvailable(searchResultData);
+        });
+        inputSearchCharacter("XY");
+        expect(getResultViewParentElement().textContent).not.toContain("search failed");
+        expect(getFirstResultListElement()).toBeDefined();
       });
     });
 

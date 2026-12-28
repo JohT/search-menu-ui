@@ -207,10 +207,18 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
  */
 
 /**
+ * This function will be called, when the search failed (e.g. service unavailable, network disconnected).
+ * @callback module:searchmenu.SearchServiceFailed
+ * @param {String} resultText response body as text
+ * @param {number} httpStatus HTTP response status. 0, if there was no response at all.
+ */
+
+/**
  * This function will be called to trigger search (calling the search backend).
  * @callback module:searchmenu.SearchService
  * @param {Object} searchParameters object that contains all parameters as properties. It will be converted to JSON.
  * @param {module:searchmenu.SearchServiceResultAvailable} onSearchResultsAvailable will be called when search results are available.
+ * @param {module:searchmenu.SearchServiceFailed} onSearchFailed will be called when the search failed.
  */
 
 /**
@@ -260,6 +268,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
  * @property {module:searchmenu.SearchViewDescription} detailView describes the details view
  * @property {module:searchmenu.SearchViewDescription} filterOptionsView describes the filter options view
  * @property {module:searchmenu.SearchViewDescription} filtersView describes the filters view
+ * @property {string} [searchFailedMessageTemplate="search failed ({{errorDetails}})"] message that is shown when the search failed.
  * @property {string} [waitBeforeClose=700] timeout in milliseconds when search is closed after blur (loss of focus) (default=700)
  * @property {string} [waitBeforeSearch=500] time in milliseconds to wait until typing is finished and search starts (default=500)
  * @property {string} [waitBeforeMouseOver=700] time in milliseconds to wait until mouse over opens details (default=700)
@@ -267,6 +276,9 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
 
 searchmenu.SearchMenuAPI = (function () {
   "use strict";
+
+  var defaultSearchFailedMessageTemplate = "search failed ({{errorDetails}})";
+
   /**
    * Search Menu UI API
    * @constructs SearchMenuAPI
@@ -274,7 +286,7 @@ searchmenu.SearchMenuAPI = (function () {
    */
   function SearchMenuApiBuilder() {
     this.config = {
-      triggerSearch: function (/* searchParameters, onSearchResultsAvailable */) {
+      triggerSearch: function (/* searchParameters, onSearchResultsAvailable, onSearchFailed */) {
         throw new Error("search service needs to be defined.");
       },
       convertData: function (sourceData) {
@@ -300,6 +312,7 @@ searchmenu.SearchMenuAPI = (function () {
       detailView: defaultDetailView(),
       filterOptionsView: defaultFilterOptionsView(),
       filtersView: defaultFiltersView(),
+      searchFailedMessageTemplate: defaultSearchFailedMessageTemplate,
       waitBeforeClose: 700,
       waitBeforeSearch: 500,
       waitBeforeMouseOver: 700
@@ -458,6 +471,18 @@ searchmenu.SearchMenuAPI = (function () {
      */
     this.filtersView = function (view) {
       this.config.filtersView = view;
+      return this;
+    };
+    /**
+     * Sets the message, that is shown inside the results view when the search failed.
+     * It is displayed as plain text and may contain these variables in double curly brackets:
+     * - `{{errorDetails}}` short description, e.g. "status code 503" or "service not reachable"
+     * - `{{httpStatus}}` HTTP response status, e.g. "503". "0", if there was no response at all.
+     * @param {String} [template="search failed ({{errorDetails}})"] message template
+     * @returns module:searchmenu.SearchMenuAPI
+     */
+    this.searchFailedMessageTemplate = function (template) {
+      this.config.searchFailedMessageTemplate = withDefault(template, defaultSearchFailedMessageTemplate);
       return this;
     };
     /**
@@ -724,10 +749,38 @@ searchmenu.SearchMenuUI = (function () {
     searchParameters[config.searchTextParameterName] = searchText;
     config.addPredefinedParametersTo(searchParameters);
     //TODO could provide optional build in search text highlighting
-    config.triggerSearch(searchParameters, function (jsonResult) {
-      displayResults(config.convertData(jsonResult), config);
+    config.triggerSearch(
+      searchParameters,
+      function (jsonResult) {
+        displayResults(config.convertData(jsonResult), config);
+      },
+      function (resultText, httpStatus) {
+        displaySearchFailed(httpStatus, config);
+      }
+    );
+  }
+
+  /**
+   * Shows the configured message inside the results view, when the search failed.
+   * The message isn't a menu entry. It has no id and can't be selected.
+   *
+   * @param {number} httpStatus HTTP response status. 0, if there was no response at all.
+   * @param {module:searchmenu.SearchMenuConfig} config search configuration
+   * @protected
+   * @memberof module:searchmenu.SearchMenuUI
+   */
+  function displaySearchFailed(httpStatus, config) {
+    var message = config.resolveTemplate(config.searchFailedMessageTemplate, {
+      errorDetails: httpStatus ? "status code " + httpStatus : "service not reachable",
+      httpStatus: httpStatus || 0
     });
-    //TODO should provide some info if search fails (service temporary unavailable, ...)
+    var messageElement = document.createElement(config.resultsView.listEntryElementTag);
+    messageElement.className = "searchfailed";
+    messageElement.appendChild(document.createTextNode(message));
+
+    var matchList = document.getElementById(config.resultsView.listParentElementId);
+    matchList.innerHTML = "";
+    matchList.appendChild(messageElement);
   }
 
   function displayResults(jsonResults, config) {
