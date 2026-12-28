@@ -160,6 +160,22 @@ describe("search-service-client HttpSearchConfig", function () {
       expect(successful).toBeFalsy();
     });
 
+    it("should report response text and status of a failed search", function () {
+      httpRequest.status = 503;
+      httpRequest.responseText = "Service Unavailable";
+      var onSearchFailed = jasmine.createSpy("onSearchFailedSpy");
+      httpClientUnderTest.search(searchParameters, function () {}, onSearchFailed);
+      httpRequest.onreadystatechange();
+      expect(onSearchFailed).toHaveBeenCalledOnceWith("Service Unavailable", 503);
+    });
+
+    it("shouldn't report a successful search as failed", function () {
+      var onSearchFailed = jasmine.createSpy("onSearchFailedSpy");
+      httpClientUnderTest.search(searchParameters, function () {}, onSearchFailed);
+      httpRequest.onreadystatechange();
+      expect(onSearchFailed).not.toHaveBeenCalled();
+    });
+
     it("should write additional information into the log in debug mode", function () {
       var logSpy = spyOn(console, "log");
       httpClientUnderTest = httpSearchConfigBuilder.debugMode(true).build();

@@ -194,6 +194,13 @@ var xmlHttpRequest = xmlHttpRequest || require("../../src/js/ponyfills/xmlHttpRe
  * @param {Object} searchResultData already parsed data object containing the result of the search
  */
 
+/**
+ * This function will be called, when the search failed.
+ * @callback module:searchMenuServiceClient.HttpClient.SearchServiceFailed
+ * @param {String} resultText response body as text
+ * @param {number} httpStatus HTTP response status. 0, if there was no response at all.
+ */
+
 searchMenuServiceClient.HttpClient = (function () {
   /**
    * HttpClient.
@@ -216,6 +223,7 @@ searchMenuServiceClient.HttpClient = (function () {
      * @function
      * @param {Object} searchParameters object that contains all parameters as properties. It will be converted to JSON.
      * @param {module:searchMenuServiceClient.HttpClient.SearchServiceResultAvailable} onSearchResultsAvailable will be called when search results are available.
+     * @param {module:searchMenuServiceClient.HttpClient.SearchServiceFailed} [onSearchFailed] will be called when the search failed.
      */
     this.search = createSearchFunction(this.config, this.config.httpRequest);
   };
@@ -229,9 +237,12 @@ searchMenuServiceClient.HttpClient = (function () {
    * @private
    */
   function createSearchFunction(config, httpRequest) {
-    return function (searchParameters, onJsonResultReceived) {
+    return function (searchParameters, onJsonResultReceived, onSearchFailed) {
       var onFailure = function (resultText, httpStatus) {
         console.error("search failed with status code " + httpStatus + ": " + resultText);
+        if (typeof onSearchFailed === "function") {
+          onSearchFailed(resultText, httpStatus);
+        }
       };
       var searchUrl = config.resolveSearchUrl(searchParameters);
       var searchBody = config.resolveSearchBody(searchParameters);
