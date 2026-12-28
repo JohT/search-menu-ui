@@ -753,8 +753,7 @@ searchmenu.SearchMenuUI = (function () {
       onMenuEntryChosen(resultElement, function () {
         var selectedUrlTemplate = getSelectedUrlTemplate(config.filtersView.listParentElementId, getPropertyValueWithUndefinedDefault(entry, "category", ""));
         if (selectedUrlTemplate) {
-          //TODO should add domain, baseurl, ... as data sources for variables to use inside the template
-          var targetURL = config.resolveTemplate(selectedUrlTemplate, entry);
+          var targetURL = config.resolveTemplate(resolvePageVariables(selectedUrlTemplate), entry);
           config.navigateTo(targetURL);
         }
       });
@@ -1225,6 +1224,18 @@ searchmenu.SearchMenuUI = (function () {
       return defaultValue;
     } 
     return object[propertyName];
+  }
+
+  function resolvePageVariables(template) {
+    return template.replace(/\{\{(domain|baseurl)\}\}/g, function (variable, name) {
+      if (name === "domain") {
+        return window.location.host;
+      }
+      // Resolve against the document base, including a <base href> if present.
+      var base = document.createElement("a");
+      base.href = ".";
+      return base.href;
+    });
   }
 
   /**

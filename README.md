@@ -127,6 +127,14 @@ If e.g. "Account Overview" is selected, a click on the first result will open th
 Since navigation targets are searchable, it is possible to search for a field inside the application, listing the views where it can be found, selecting the right one and then searching
 for e.g. an account, that should be shown in the previously selected view. Since the url templates are all provided by data, only data needs to be updated when a url changes.
 
+### Page variables in URL templates
+
+In a filter's `urltemplate`, `{{domain}}` is the current host including the port.
+`{{baseurl}}` is the document directory with a trailing slash, respecting `<base href>`.
+For example, on `https://example.org:8443/shop/index.html`,
+`{{baseurl}}item/{{value}}` links to `https://example.org:8443/shop/item/42` for a result with value `42`.
+Other variables still use the configured template resolver.
+
 ### HTML Elements
 
 The HTML of the example, that is included in this repository, is essentially this:
