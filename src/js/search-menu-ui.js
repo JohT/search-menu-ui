@@ -304,6 +304,9 @@ searchmenu.SearchMenuAPI = (function () {
       waitBeforeSearch: 500,
       waitBeforeMouseOver: 700
     };
+    // Keep the built-in views separate from any replacement supplied via the API.
+    var defaultViews = [this.config.resultsView, this.config.detailView, this.config.filterOptionsView, this.config.filtersView];
+
     /**
      * Defines the search service function, that will be called whenever search is triggered.
      * @param {module:searchmenu.SearchService} service function that will be called to trigger search (backend).
@@ -497,6 +500,9 @@ searchmenu.SearchMenuAPI = (function () {
      */
     this.start = function () {
       var config = this.config;
+      for (var i = 0; i < defaultViews.length; i += 1) {
+        applyHtmlTemplates(defaultViews[i]);
+      }
       if (config.createdElementListeners.length > 0) {
         this.setElementCreatedHandler(function (element, isParent) {
           for (var index = 0; index < config.createdElementListeners.length; index += 1) {
@@ -506,6 +512,16 @@ searchmenu.SearchMenuAPI = (function () {
       }
       return new searchmenu.SearchMenuUI(config);
     };
+  }
+
+  function applyHtmlTemplates(view) {
+    var list = document.getElementById(view.listParentElementId);
+    if (!list) {
+      return;
+    }
+    view.listEntryTextTemplate = withDefault(list.getAttribute("data-entry-template"), view.listEntryTextTemplate);
+    view.listEntrySummaryTemplate = withDefault(list.getAttribute("data-summary-template"), view.listEntrySummaryTemplate);
+    view.listEntryStyleClassTemplate = withDefault(list.getAttribute("data-class-template"), view.listEntryStyleClassTemplate);
   }
 
   /**
@@ -1586,7 +1602,6 @@ searchmenu.SearchMenuUI = (function () {
    * @memberof module:searchmenu.SearchMenuUI
    */
   function createListEntryInnerHtmlText(entry, view, id, resolveTemplate) {
-    //TODO could support template inside html e.g. referenced by id (with convention over code)
     //TODO should limit length of resolved variables
     var text = resolveTemplate(view.listEntryTextTemplate, entry);
     if (typeof entry.summaries !== "undefined") {

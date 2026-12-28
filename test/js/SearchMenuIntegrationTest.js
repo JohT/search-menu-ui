@@ -43,6 +43,40 @@ describe("Search menu with a page and a search service", function () {
     global.window = originalWindow;
   });
 
+  it("should use text, summary and class templates from the results list", function () {
+    var matches = document.getElementById("searchmatches");
+    matches.setAttribute("data-entry-template", "<b>{{value}}</b>");
+    matches.setAttribute("data-summary-template", "{{summaries[0].value}}");
+    matches.setAttribute("data-class-template", "item {{category}}");
+    results.push({ category: "author", summaries: [{ value: "Jane" }] });
+    api.start();
+    type("book");
+    expect(matches.firstChild.firstChild.textContent).toEqual("42");
+    expect(matches.lastChild.firstChild.nodeValue).toEqual("Jane");
+    expect(matches.lastChild.className).toEqual("item author");
+  });
+
+  it("should read the other lists independently and ignore empty attributes", function () {
+    document.getElementById("searchdetailentries").setAttribute("data-entry-template", "Detail");
+    document.getElementById("searchfilteroptionentries").setAttribute("data-entry-template", "Option");
+    document.getElementById("searchfilters").setAttribute("data-summary-template", "Filter");
+    document.getElementById("searchmatches").setAttribute("data-entry-template", "");
+    var config = api.start().config;
+    expect(config.detailView.listEntryTextTemplate).toEqual("Detail");
+    expect(config.filterOptionsView.listEntryTextTemplate).toEqual("Option");
+    expect(config.filtersView.listEntrySummaryTemplate).toEqual("Filter");
+    expect(config.resultsView.listEntryTextTemplate).toEqual("{{abbreviation}} {{displayName}}");
+  });
+
+  it("should give an explicit JavaScript view precedence over HTML", function () {
+    document.getElementById("searchmatches").setAttribute("data-entry-template", "From HTML");
+    var view = new searchmenu.SearchViewDescriptionBuilder(api.config.resultsView)
+      .listEntryTextTemplate("From JavaScript").build();
+    api.resultsView(view).start();
+    type("book");
+    expect(document.getElementById("result--1").firstChild.nodeValue).toEqual("From JavaScript");
+  });
+
   function type(text) {
     input.value = text;
     input.dispatchEvent(new window.KeyboardEvent("keyup", { key: "k" }));

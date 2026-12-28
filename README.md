@@ -52,7 +52,6 @@
 - specialized filters for numeric limits
 - specialized filters for date and time
 - paging
-- configuration in html
 - TODO comments inside the code contain further ideas.  
 They start with "should" (higher priority) and "could" (lower priority) and might become fully described issues.
 
@@ -157,6 +156,22 @@ The HTML of the example, that is included in this repository, is essentially thi
 
 These are the default IDs in the default structure, that doesn't need additional configuration.
 A detailed description of everything that can be configured can be found in the [SearchMenuAPI JSDoc](https://joht.github.io/search-menu-ui/docs/module-searchmenu.SearchMenuAPI.html).
+
+### Templates in HTML
+
+The four lists above accept optional templates for ordinary entries, summaries and CSS classes.
+For example, replace the results list with:
+
+```html
+<ul id="searchmatches"
+    data-entry-template="{{displayName}}"
+    data-summary-template="{{summaries[0].value}}"
+    data-class-template="result {{category}}"></ul>
+```
+
+The menu reads these attributes at `start()`. Missing or empty attributes keep the defaults.
+A view supplied through `resultsView()`, `detailView()`, `filtersView()` or `filterOptionsView()`
+takes precedence over the corresponding HTML settings. As with JavaScript templates, use trusted markup.
 
 ## Flow Chart
 
