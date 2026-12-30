@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
+- Support repeat searches, page variables and HTML templates [`#1227`](https://github.com/JohT/search-menu-ui/pull/1227)
 - Reset preselected filters on Backspace and Delete (#14) [`#1223`](https://github.com/JohT/search-menu-ui/pull/1223)
 - Fix failing fork checkout due to wrong ref/repo [`#1229`](https://github.com/JohT/search-menu-ui/pull/1229)
 - Skip auto-commit and token on fork builds [`#1225`](https://github.com/JohT/search-menu-ui/pull/1225)
