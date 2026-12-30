@@ -725,7 +725,7 @@ searchmenu.SearchMenuUI = (function () {
      */
     this.config = config;
     /**
-     * Search text that correspondents to the currently shown results.
+     * Search text of the latest scheduled or displayed search.
      * @type {String}
      * @protected 
      */
@@ -745,6 +745,7 @@ searchmenu.SearchMenuUI = (function () {
 
     var menu = this;
     var search = document.getElementById(config.inputElementId);
+    var composing = false;
     var pendingSearch = null;
     var resumeOnFocus = false;
 
@@ -776,18 +777,32 @@ searchmenu.SearchMenuUI = (function () {
     };
 
     onEscapeKey(search, function (event) {
+      if (composing) {
+        return;
+      }
       cancelSearch();
       menu.currentSearchText = "";
       getEventTarget(event).value = "";
       hideMenu(config);
     });
     onArrowDownKey(search, handleEventWithConfig(config, focusFirstResult));
-    addEvent("keyup", search, function (event) {
-      var text = getEventTarget(event).value;
-      if (text !== menu.currentSearchText || text === "") {
-        scheduleSearch(text, config.waitBeforeSearch);
-      }
+    addEvent("compositionstart", search, function () {
+      composing = true;
+      cancelSearch();
+      menu.currentSearchText = null;
     });
+    addEvent("compositionend", search, function () {
+      composing = false;
+      searchIfChanged();
+    });
+    addEvent("input", search, searchIfChanged);
+    addEvent("keyup", search, searchIfChanged); // Fallback for browsers without input events.
+
+    function searchIfChanged() {
+      if (!composing && search.value !== menu.currentSearchText) {
+        scheduleSearch(search.value, config.waitBeforeSearch);
+      }
+    }
 
     var searchareaElement = document.getElementById(config.searchAreaElementId);
     addEvent("focusin", searchareaElement, function () {
@@ -849,6 +864,7 @@ searchmenu.SearchMenuUI = (function () {
       var view = menu.config.resultsView;
       var message = document.createElement(view.listEntryElementTag);
       message.className = "noresults";
+      message.setAttribute("role", "status");
       message.appendChild(document.createTextNode(menu.config.noResultsMessage));
       document.getElementById(view.listParentElementId).appendChild(message);
       return;

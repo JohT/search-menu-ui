@@ -790,12 +790,54 @@ describe("search.js", function () {
     });
 
     describe("should trigger search and", function () {
+      function changeInput(value) {
+        var input = getSearchInputTextElement();
+        input.value = value;
+        eventListeners.searchinputtext.input({ currentTarget: input });
+      }
+
+      it("should search pasted text and clear cut text without a keyup", function () {
+        config.triggerSearch = jasmine.createSpy("search");
+        changeInput("pasted");
+        expect(config.triggerSearch.calls.mostRecent().args[0].searchtext).toEqual("pasted");
+        var pending = config.triggerSearch.calls.mostRecent().args;
+        changeInput("");
+        pending[1]([]);
+        pending[2]("", 404);
+        expect(config.triggerSearch.calls.count()).toEqual(1);
+        expect(getResultViewParentElement().childNodes.length).toEqual(0);
+        expect(getResultViewElement().className).not.toContain("show");
+      });
+
+      it("should search only once for input followed by keyup", function () {
+        config.triggerSearch = jasmine.createSpy("search");
+        changeInput("X");
+        inputSearchCharacter("X");
+        expect(config.triggerSearch.calls.count()).toEqual(1);
+      });
+
+      it("should wait for composition to finish before searching", function () {
+        config.triggerSearch = jasmine.createSpy("search");
+        var listeners = eventListeners.searchinputtext;
+        var input = getSearchInputTextElement();
+        listeners.compositionstart({ currentTarget: input });
+        changeInput("ni");
+        inputSearchCharacter("ni");
+        expect(config.triggerSearch).not.toHaveBeenCalled();
+        input.value = "你";
+        listeners.compositionend({ currentTarget: input });
+        changeInput("你");
+        expect(config.triggerSearch.calls.count()).toEqual(1);
+        expect(config.triggerSearch.calls.mostRecent().args[0].searchtext).toEqual("你");
+      });
+
       it("should show a non-selectable message when conversion yields no results", function () {
         config.convertData = function () { return []; };
         inputSearchCharacter("X");
         var message = getResultViewParentElement().firstChild;
         expect(message.textContent).toEqual("no results found");
         expect(message.id).toEqual("");
+        expect(message.getAttribute("role")).toEqual("status");
         expect(message.hasAttribute("tabindex")).toBeFalse();
         expect(getResultViewElement().className).toContain("show");
       });
