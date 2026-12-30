@@ -807,7 +807,7 @@ describe("search.js", function () {
       it("should add search text as search parameters", function () {
         searchResultData = [];
         inputSearchCharacter("X");
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X" }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X" }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should add predefined parameters of callback as search parameters", function () {
@@ -816,7 +816,7 @@ describe("search.js", function () {
           parameters.constantNumber = 123;
         });
         inputSearchCharacter("X");
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", constantNumber: 123 }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", constantNumber: 123 }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should use filter view elements as search parameters", function () {
@@ -831,7 +831,7 @@ describe("search.js", function () {
         inputSearchCharacter("X");
 
         expect(document.getElementById).toHaveBeenCalledWith(config.filtersView.listParentElementId);
-        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", testFilterParameter: "testFilterValue" }, jasmine.any(Function));
+        expect(searchService).toHaveBeenCalledWith({ searchtext: "X", testFilterParameter: "testFilterValue" }, jasmine.any(Function), jasmine.any(Function));
       });
 
       it("should wait the configured amount of time (waitBeforeSearch) before search is updated", function () {

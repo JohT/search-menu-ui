@@ -160,6 +160,22 @@ describe("search-service-client HttpSearchConfig", function () {
       expect(successful).toBeFalsy();
     });
 
+    it("should notify the menu when the service fails", function () {
+      httpRequest.status = 503;
+      var failed = jasmine.createSpy("failed");
+      httpClientUnderTest.search(searchParameters, function () {}, failed);
+      httpRequest.onreadystatechange();
+      expect(failed).toHaveBeenCalledWith(httpRequest.responseText, 503);
+    });
+
+    it("should signal a malformed response instead of leaving the menu busy", function () {
+      httpRequest.responseText = "{";
+      var failed = jasmine.createSpy("failed");
+      httpClientUnderTest.search(searchParameters, fail, failed);
+      httpRequest.onreadystatechange();
+      expect(failed).toHaveBeenCalledWith(jasmine.any(String), 200);
+    });
+
     it("should write additional information into the log in debug mode", function () {
       var logSpy = spyOn(console, "log");
       httpClientUnderTest = httpSearchConfigBuilder.debugMode(true).build();

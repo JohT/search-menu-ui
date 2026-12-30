@@ -216,6 +216,7 @@ searchMenuServiceClient.HttpClient = (function () {
      * @function
      * @param {Object} searchParameters object that contains all parameters as properties. It will be converted to JSON.
      * @param {module:searchMenuServiceClient.HttpClient.SearchServiceResultAvailable} onSearchResultsAvailable will be called when search results are available.
+     * @param {Function} [onSearchFailed] receives the response text and HTTP status on failure.
      */
     this.search = createSearchFunction(this.config, this.config.httpRequest);
   };
@@ -229,9 +230,12 @@ searchMenuServiceClient.HttpClient = (function () {
    * @private
    */
   function createSearchFunction(config, httpRequest) {
-    return function (searchParameters, onJsonResultReceived) {
+    return function (searchParameters, onJsonResultReceived, onSearchFailed) {
       var onFailure = function (resultText, httpStatus) {
         console.error("search failed with status code " + httpStatus + ": " + resultText);
+        if (typeof onSearchFailed === "function") {
+          onSearchFailed(resultText, httpStatus);
+        }
       };
       var searchUrl = config.resolveSearchUrl(searchParameters);
       var searchBody = config.resolveSearchBody(searchParameters);
@@ -280,7 +284,13 @@ searchMenuServiceClient.HttpClient = (function () {
     httpRequest.onreadystatechange = function () {
       if (httpRequest.readyState === 4) {
         if (httpRequest.status >= 200 && httpRequest.status <= 299) {
-          var jsonResult = JSON.parse(httpRequest.responseText);
+          var jsonResult;
+          try {
+            jsonResult = JSON.parse(httpRequest.responseText);
+          } catch (error) {
+            onFailure(error.message, httpRequest.status);
+            return;
+          }
           onSuccess(jsonResult, httpRequest.status);
         } else {
           onFailure(httpRequest.responseText, httpRequest.status);
