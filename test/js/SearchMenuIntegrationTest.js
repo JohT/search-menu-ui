@@ -71,13 +71,54 @@ describe("Search menu with a page and a search service", function () {
     expect(config.resultsView.listEntryTextTemplate).toEqual("{{abbreviation}} {{displayName}}");
   });
 
-  it("should give an explicit JavaScript view precedence over HTML", function () {
-    document.getElementById("searchmatches").setAttribute("data-entry-template", "From HTML");
+  it("should override only the HTML templates explicitly set in JavaScript", function () {
+    var matches = document.getElementById("searchmatches");
+    matches.id = "custommatches";
+    matches.setAttribute("data-entry-template", "From HTML");
+    matches.setAttribute("data-summary-template", "HTML summary");
+    matches.setAttribute("data-class-template", "html-class");
     var view = new searchmenu.SearchViewDescriptionBuilder(api.config.resultsView)
+      .listParentElementId(matches.id)
       .listEntryTextTemplate("From JavaScript").build();
+    results.push({ summaries: [{ value: "Jane" }] });
     api.resultsView(view).start();
     type("book");
-    expect(document.getElementById("result--1").firstChild.nodeValue).toEqual("From JavaScript");
+    expect(matches.firstChild.firstChild.nodeValue).toEqual("From JavaScript");
+    expect(matches.lastChild.firstChild.nodeValue).toEqual("HTML summary");
+    expect(matches.lastChild.className).toEqual("html-class");
+    expect(view.listEntrySummaryTemplate).not.toEqual("HTML summary");
+  });
+
+  it("should respect an explicit template even if it matches the built-in default", function () {
+    var list = document.getElementById("searchfilters");
+    list.setAttribute("data-summary-template", "HTML summary");
+    list.setAttribute("data-class-template", "html-class");
+    var defaultClass = api.config.filtersView.listEntryStyleClassTemplate;
+    var view = new searchmenu.SearchViewDescriptionBuilder(api.config.filtersView)
+      .listEntryStyleClassTemplate(defaultClass).build();
+    var config = api.filtersView(view).start().config;
+    expect(config.filtersView.listEntryStyleClassTemplate).toEqual(defaultClass);
+    expect(config.filtersView.listEntrySummaryTemplate).toEqual("HTML summary");
+  });
+
+  it("should merge a plain JavaScript view with the list templates", function () {
+    var list = document.getElementById("searchdetailentries");
+    list.setAttribute("data-entry-template", "HTML entry");
+    list.setAttribute("data-summary-template", "HTML summary");
+    var config = api.detailView({ listEntrySummaryTemplate: "JS summary" }).start().config;
+    expect(config.detailView.listEntryTextTemplate).toEqual("HTML entry");
+    expect(config.detailView.listEntrySummaryTemplate).toEqual("JS summary");
+    expect(config.detailView.listEntryElementIdPrefix).toEqual("detail");
+  });
+
+  it("should preserve JavaScript changes made directly to a copy of a built-in view", function () {
+    var matches = document.getElementById("searchmatches");
+    matches.setAttribute("data-entry-template", "HTML entry");
+    matches.setAttribute("data-summary-template", "HTML summary");
+    var view = Object.assign({}, api.config.resultsView, { listEntryTextTemplate: "JS entry" });
+    var config = api.resultsView(view).start().config;
+    expect(config.resultsView.listEntryTextTemplate).toEqual("JS entry");
+    expect(config.resultsView.listEntrySummaryTemplate).toEqual("HTML summary");
   });
 
   function type(text) {
@@ -108,10 +149,63 @@ describe("Search menu with a page and a search service", function () {
     expect(followLink("{{baseurl}}item/{{value}}")).toEqual("https://example.org:8443/shop/item/42");
   });
 
+  it("should prefer page variables over result fields with the same names", function () {
+    results[0].baseurl = "other";
+    results[0].domain = "other";
+    expect(followLink("{{baseurl}}?host={{domain}}")).toEqual("https://example.org:8443/shop/?host=example.org:8443");
+  });
+
   it("should respect the document base and replace repeated URL variables", function () {
     document.head.innerHTML = '<base href="/catalog/">';
     expect(followLink("{{baseurl}}?host={{domain}}&src={{domain}}"))
       .toEqual("https://example.org:8443/catalog/?host=example.org:8443&src=example.org:8443");
+  });
+
+  it("should still refresh a page without submenu containers", function () {
+    document.getElementById("searchfilteroptions").remove();
+    document.getElementById("searchdetails").remove();
+    api.start();
+    type("book");
+    expect(document.getElementById("searchmatches").textContent).toContain("Book");
+  });
+
+  it("should retry a slow search on refocus and ignore the cancelled response", function () {
+    service.and.stub();
+    api.waitBeforeClose(20).start();
+    input.focus();
+    type("book");
+    input.blur();
+    jasmine.clock().tick(20);
+    input.focus();
+    jasmine.clock().tick(10);
+    expect(service.calls.count()).toEqual(2);
+    expect(service.calls.mostRecent().args[0]).toEqual({ searchtext: "book" });
+    service.calls.mostRecent().args[1](results);
+    service.calls.first().args[1]([{ displayName: "Stale" }]);
+    var matches = document.getElementById("searchmatches");
+    expect(matches.children.length).toEqual(1);
+    expect(matches.textContent).toContain("Book");
+  });
+
+  it("should reuse completed results and keep a search running during a brief blur", function () {
+    api.waitBeforeClose(20).start();
+    input.focus();
+    type("book");
+    input.blur();
+    jasmine.clock().tick(20);
+    input.focus();
+    jasmine.clock().tick(10);
+    expect(service.calls.count()).toEqual(1);
+    expect(document.getElementById("searchmatches").textContent).toContain("Book");
+    service.and.stub();
+    type("books");
+    input.blur();
+    jasmine.clock().tick(10);
+    input.focus();
+    jasmine.clock().tick(30);
+    expect(service.calls.count()).toEqual(2);
+    service.calls.mostRecent().args[1](results);
+    expect(document.getElementById("searchmatches").textContent).toContain("Book");
   });
 
   describe("repeating searches after a filter change", function () {
@@ -139,6 +233,53 @@ describe("Search menu with a page and a search service", function () {
       expect(service.calls.count()).toEqual(1);
     });
 
+    it("should accept a numeric string as the delay and keep repeat behavior on the menu", function () {
+      var menu = api.waitBeforeRepeatedSearch("300").start();
+      expect(menu.config.repeatSearch).toBeUndefined();
+      expect(menu.repeatSearch).toEqual(jasmine.any(Function));
+      type("book");
+      choose(1, 1);
+      jasmine.clock().tick(299);
+      expect(service.calls.count()).toEqual(1);
+      jasmine.clock().tick(1);
+      expect(service.calls.count()).toEqual(2);
+    });
+
+    it("should keep repeats disabled for blank or invalid delays", function () {
+      [null, undefined, false, "", "  ", "5ms", "-1", -1, Infinity, "Infinity", NaN].forEach(function (delay) {
+        expect(api.waitBeforeRepeatedSearch(delay).config.waitBeforeRepeatedSearch).toBeNull();
+      });
+      expect(api.waitBeforeRepeatedSearch("0").config.waitBeforeRepeatedSearch).toEqual(0);
+    });
+
+    it("should close an open submenu and restore focus before replacing its parent row", function () {
+      api.waitBeforeRepeatedSearch(20).start();
+      type("book");
+      choose(1, 1);
+      press("result--2", "ArrowRight");
+      expect(document.activeElement.id).toEqual("result--2--filter--1");
+      service.and.stub();
+      jasmine.clock().tick(20);
+      expect(document.getElementById("searchfilteroptions").className).not.toContain("show");
+      expect(document.getElementById("result--2")).toBeNull();
+      expect(document.activeElement).toBe(input);
+      jasmine.clock().tick(700);
+      expect(document.getElementById("searchresults").className).toContain("show");
+    });
+
+    it("should resume a cancelled repeat with the selected filters on refocus", function () {
+      api.waitBeforeClose(20).waitBeforeRepeatedSearch(50).start();
+      type("book");
+      choose(1, 2);
+      document.activeElement.blur();
+      jasmine.clock().tick(50);
+      expect(service.calls.count()).toEqual(1);
+      input.focus();
+      jasmine.clock().tick(50);
+      expect(service.calls.count()).toEqual(2);
+      expect(service.calls.mostRecent().args[0]).toEqual({ searchtext: "book", color: "b" });
+    });
+
     it("should wait for the last choice and include both filters", function () {
       api.waitBeforeRepeatedSearch(50).start();
       type("book");
@@ -163,6 +304,22 @@ describe("Search menu with a page and a search service", function () {
       expect(service.calls.count()).toEqual(2);
       expect(service.calls.mostRecent().args[0].color).toEqual("b");
       expect(JSON.parse(document.getElementById("filter--1--fields").textContent).value).toEqual("b");
+    });
+
+    it("should repeat only when deletion restores a changed default", function () {
+      results[0]["default"] = [results[0].options[0]];
+      api.waitBeforeRepeatedSearch(20).start();
+      type("book");
+      choose(1, 2);
+      jasmine.clock().tick(20);
+      expect(service.calls.mostRecent().args[0].color).toEqual("b");
+      press("filter--1", "Delete");
+      jasmine.clock().tick(20);
+      expect(service.calls.count()).toEqual(3);
+      expect(service.calls.mostRecent().args[0].color).toEqual("a");
+      press("filter--1", "Backspace");
+      jasmine.clock().tick(20);
+      expect(service.calls.count()).toEqual(3);
     });
 
     it("should use the latest value, activation and removal of a filter", function () {
