@@ -72,6 +72,13 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
       listEntryStyleClassTemplate: template ? template.listEntryStyleClassTemplate : defaultStyleClassTemplate,
       isSelectableFilterOption: template ? template.isSelectableFilterOption : false
     };
+    // Remember which values HTML may replace, even when copying a view.
+    var defaults = template ? template.templateDefaults || {} : this.description;
+    this.description.templateDefaults = {
+      listEntryTextTemplate: defaults.listEntryTextTemplate,
+      listEntrySummaryTemplate: defaults.listEntrySummaryTemplate,
+      listEntryStyleClassTemplate: defaults.listEntryStyleClassTemplate
+    };
     /**
      * ID of the element (e.g. "div"), that contains the view with all list elements and their parent.
      *
@@ -118,6 +125,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
      * @returns {module:searchmenu.SearchViewDescriptionBuilder}
      */
     this.listEntryTextTemplate = function (value) {
+      this.description.templateDefaults.listEntryTextTemplate = isSpecifiedString(value) ? null : defaultTemplate;
       this.description.listEntryTextTemplate = withDefault(value, defaultTemplate);
       return this;
     };
@@ -129,6 +137,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
      * @returns {module:searchmenu.SearchViewDescriptionBuilder}
      */
     this.listEntrySummaryTemplate = function (value) {
+      this.description.templateDefaults.listEntrySummaryTemplate = isSpecifiedString(value) ? null : defaultSummaryTemplate;
       this.description.listEntrySummaryTemplate = withDefault(value, defaultSummaryTemplate);
       return this;
     };
@@ -141,6 +150,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
      * @returns {module:searchmenu.SearchViewDescriptionBuilder}
      */
      this.listEntryStyleClassTemplate = function (value) {
+      this.description.templateDefaults.listEntryStyleClassTemplate = isSpecifiedString(value) ? null : defaultStyleClassTemplate;
       this.description.listEntryStyleClassTemplate = withDefault(value, defaultStyleClassTemplate);
       return this;
     };
@@ -261,6 +271,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
  * @property {module:searchmenu.SearchViewDescription} filterOptionsView describes the filter options view
  * @property {module:searchmenu.SearchViewDescription} filtersView describes the filters view
  * @property {string} [waitBeforeClose=700] timeout in milliseconds when search is closed after blur (loss of focus) (default=700)
+ * @property {number} [waitBeforeRepeatedSearch] delay after the last filter change, disabled by default
  * @property {string} [waitBeforeSearch=500] time in milliseconds to wait until typing is finished and search starts (default=500)
  * @property {string} [waitBeforeMouseOver=700] time in milliseconds to wait until mouse over opens details (default=700)
  */
@@ -302,8 +313,22 @@ searchmenu.SearchMenuAPI = (function () {
       filtersView: defaultFiltersView(),
       waitBeforeClose: 700,
       waitBeforeSearch: 500,
+      waitBeforeRepeatedSearch: null,
       waitBeforeMouseOver: 700
     };
+    // The built-in views also use the builder, but their templates are defaults.
+    var views = ["resultsView", "detailView", "filterOptionsView", "filtersView"];
+    var defaultViews = {};
+    for (var i = 0; i < views.length; i += 1) {
+      var view = this.config[views[i]];
+      view.templateDefaults = {
+        listEntryTextTemplate: view.listEntryTextTemplate,
+        listEntrySummaryTemplate: view.listEntrySummaryTemplate,
+        listEntryStyleClassTemplate: view.listEntryStyleClassTemplate
+      };
+      defaultViews[views[i]] = view;
+    }
+
     /**
      * Defines the search service function, that will be called whenever search is triggered.
      * @param {module:searchmenu.SearchService} service function that will be called to trigger search (backend).
@@ -480,6 +505,19 @@ searchmenu.SearchMenuAPI = (function () {
       this.config.waitBeforeSearch = ms;
       return this;
     };
+
+    /**
+     * Repeat the current search after the last filter change.
+     * @param {number|string} ms Delay in milliseconds. Pass zero for the next timer tick.
+     * @returns module:searchmenu.SearchMenuAPI
+     */
+    this.waitBeforeRepeatedSearch = function (ms) {
+      if (typeof ms === "string" && /\S/.test(ms)) {
+        ms = Number(ms);
+      }
+      this.config.waitBeforeRepeatedSearch = typeof ms === "number" && isFinite(ms) && ms >= 0 ? ms : null;
+      return this;
+    };
     /**
      * Sets the time to  wait before search result details are opened on mouse over.
      * Doesn't affect keyboard selection, which will immediately open the search details.
@@ -497,6 +535,9 @@ searchmenu.SearchMenuAPI = (function () {
      */
     this.start = function () {
       var config = this.config;
+      for (var i = 0; i < views.length; i += 1) {
+        config[views[i]] = applyHtmlTemplates(config[views[i]], defaultViews[views[i]]);
+      }
       if (config.createdElementListeners.length > 0) {
         this.setElementCreatedHandler(function (element, isParent) {
           for (var index = 0; index < config.createdElementListeners.length; index += 1) {
@@ -506,6 +547,26 @@ searchmenu.SearchMenuAPI = (function () {
       }
       return new searchmenu.SearchMenuUI(config);
     };
+  }
+
+  function applyHtmlTemplates(view, defaultView) {
+    var result = new searchmenu.SearchViewDescriptionBuilder(defaultView).build();
+    for (var key in view) {
+      if (Object.prototype.hasOwnProperty.call(view, key)) {
+        result[key] = view[key];
+      }
+    }
+    var list = document.getElementById(result.listParentElementId);
+    function applyTemplate(property, attribute) {
+      var inherited = view.templateDefaults && view[property] === view.templateDefaults[property];
+      if (inherited || !isSpecifiedString(view[property])) {
+        result[property] = withDefault(list && list.getAttribute(attribute), withDefault(view[property], defaultView[property]));
+      }
+    }
+    applyTemplate("listEntryTextTemplate", "data-entry-template");
+    applyTemplate("listEntrySummaryTemplate", "data-summary-template");
+    applyTemplate("listEntryStyleClassTemplate", "data-class-template");
+    return result;
   }
 
   /**
@@ -669,74 +730,112 @@ searchmenu.SearchMenuUI = (function () {
      */
     this.waitBeforeSearchTimer = null;
 
+    var menu = this;
     var search = document.getElementById(config.inputElementId);
+    var pendingSearch = null;
+    var resumeOnFocus = false;
+
+    function cancelSearch() {
+      window.clearTimeout(menu.waitBeforeSearchTimer);
+      pendingSearch = null;
+    }
+
+    function scheduleSearch(text, delay) {
+      cancelSearch();
+      menu.currentSearchText = text;
+      function onResults(jsonResult) {
+        // A response for an earlier query or filter selection may arrive last.
+        if (pendingSearch === onResults) {
+          pendingSearch = null;
+          displayResults(config.convertData(jsonResult), menu);
+        }
+      }
+      pendingSearch = text ? onResults : null;
+      menu.waitBeforeSearchTimer = window.setTimeout(function () {
+        updateSearch(text, config, onResults);
+      }, delay);
+    }
+
+    menu.repeatSearch = function () {
+      if (config.waitBeforeRepeatedSearch != null && search.value) {
+        scheduleSearch(search.value, config.waitBeforeRepeatedSearch);
+      }
+    };
+
     onEscapeKey(search, function (event) {
+      cancelSearch();
+      menu.currentSearchText = "";
       getEventTarget(event).value = "";
       hideMenu(config);
     });
     onArrowDownKey(search, handleEventWithConfig(config, focusFirstResult));
     addEvent("keyup", search, function (event) {
-      if (this.waitBeforeSearchTimer !== null) {
-        clearTimeout(this.waitBeforeSearchTimer);
+      var text = getEventTarget(event).value;
+      if (text !== menu.currentSearchText || text === "") {
+        scheduleSearch(text, config.waitBeforeSearch);
       }
-      var newSearchText = getEventTarget(event).value;
-      this.waitBeforeSearchTimer = window.setTimeout(function () {
-        if (newSearchText !== this.currentSearchText || this.currentSearchText === "") {
-          updateSearch(newSearchText, config);
-          this.currentSearchText = newSearchText;
-        }
-      }, config.waitBeforeSearch);
     });
 
     var searchareaElement = document.getElementById(config.searchAreaElementId);
     addEvent("focusin", searchareaElement, function () {
-      var searchInputElement = document.getElementById(config.inputElementId);
-      if (searchInputElement.value !== "") {
-        if (this.focusOutTimer != null) {
-          clearTimeout(this.focusOutTimer);
+      window.clearTimeout(menu.focusOutTimer);
+      if (resumeOnFocus) {
+        resumeOnFocus = false;
+        if (search.value) {
+          scheduleSearch(search.value, config.waitBeforeSearch);
         }
+      }
+      if (search.value !== "") {
         //TODO should only show results if there are some
         //TODO could add a "spinner" when search is running
         show(config.resultsView.viewElementId);
       }
     });
     addEvent("focusout", searchareaElement, function () {
-      this.focusOutTimer = window.setTimeout(function () {
+      menu.focusOutTimer = window.setTimeout(function () {
+        resumeOnFocus = pendingSearch !== null;
+        cancelSearch();
         hideMenu(config);
       }, config.waitBeforeClose);
     });
   };
 
-  function updateSearch(searchText, config) {
+  function updateSearch(searchText, config, onResults) {
     var matchList = document.getElementById(config.resultsView.listParentElementId);
+    // A repeat can replace the focused row or the parent of an open submenu.
+    var focusedView = parentThatMatches(document.activeElement, function (element) {
+      return element === matchList || element.id === config.filterOptionsView.viewElementId || element.id === config.detailView.viewElementId;
+    });
+    if (focusedView) {
+      document.getElementById(config.inputElementId).focus();
+    }
+    hideSubMenus(config);
     matchList.innerHTML = "";
     if (searchText.length === 0) {
       hideMenu(config);
       return;
     }
     show(config.resultsView.viewElementId);
-    getSearchResults(searchText, config);
+    getSearchResults(searchText, config, onResults);
   }
 
-  function getSearchResults(searchText, config) {
-    //TODO should "retrigger" search when new filter options are selected (after each?)
+  function getSearchResults(searchText, config, onResults) {
     var searchParameters = getSelectedOptions(config.filtersView.listParentElementId);
     searchParameters[config.searchTextParameterName] = searchText;
     config.addPredefinedParametersTo(searchParameters);
     //TODO could provide optional build in search text highlighting
-    config.triggerSearch(searchParameters, function (jsonResult) {
-      displayResults(config.convertData(jsonResult), config);
-    });
+    config.triggerSearch(searchParameters, onResults);
     //TODO should provide some info if search fails (service temporary unavailable, ...)
   }
 
-  function displayResults(jsonResults, config) {
+  function displayResults(jsonResults, menu) {
     for (var index = 0; index < jsonResults.length; index += 1) {
-      addResult(jsonResults[index], index + 1, config);
+      addResult(jsonResults[index], index + 1, menu);
     }
   }
 
-  function addResult(entry, i, config) {
+  function addResult(entry, i, menu) {
+    var config = menu.config;
     var listElementId = config.resultsView.listEntryElementIdPrefix + "--" + i;
     var resultElementText = createListEntryInnerHtmlText(entry, config.resultsView, listElementId, config.resolveTemplate);
     var resultElement = createListEntryElement(entry, config.resultsView, listElementId, resultElementText);
@@ -744,17 +843,16 @@ searchmenu.SearchMenuUI = (function () {
     forEachIdElementIncludingChildren(resultElement, config.onCreatedElement);
 
     if (isMenuEntryWithFurtherDetails(entry)) {
-      onMenuEntrySelected(resultElement, handleEventWithEntriesAndConfig(entry.details, config, selectSearchResultToDisplayDetails));
+      onMenuEntrySelected(resultElement, handleEventWithEntriesAndMenu(entry.details, menu, selectSearchResultToDisplayDetails));
       onMouseOverDelayed(
         resultElement,
         config.waitBeforeMouseOver,
-        handleEventWithEntriesAndConfig(entry.details, config, selectSearchResultToDisplayDetails)
+        handleEventWithEntriesAndMenu(entry.details, menu, selectSearchResultToDisplayDetails)
       );
       onMenuEntryChosen(resultElement, function () {
         var selectedUrlTemplate = getSelectedUrlTemplate(config.filtersView.listParentElementId, getPropertyValueWithUndefinedDefault(entry, "category", ""));
         if (selectedUrlTemplate) {
-          //TODO should add domain, baseurl, ... as data sources for variables to use inside the template
-          var targetURL = config.resolveTemplate(selectedUrlTemplate, entry);
+          var targetURL = config.resolveTemplate(resolvePageVariables(selectedUrlTemplate), entry);
           config.navigateTo(targetURL);
         }
       });
@@ -764,12 +862,12 @@ searchmenu.SearchMenuUI = (function () {
       //TODO could skip sub menu, if there is only one option (with/without being default).
       //TODO could be used for constants (pre selected single filter options) like "tenant-number", "current-account"
       //TODO could remove the original search result filter when the default option is pre selected (and its options are copied).
-      if (isMenuEntryWithDefault(entry)) {
+      if (isMenuEntryWithDefault(entry) && !selectedFilter(entry["default"][0], config.filtersView)) {
         var options = insertAtBeginningIfMissing(entry.options, entry["default"][0], equalProperties(["value"]));
-        createFilterOption(entry["default"][0], options, config.filtersView, config, true);
+        createFilterOption(entry["default"][0], options, menu, true);
       }
-      onMenuEntrySelected(resultElement, handleEventWithEntriesAndConfig(entry.options, config, selectSearchResultToDisplayFilterOptions));
-      onMenuEntryChosen(resultElement, handleEventWithEntriesAndConfig(entry.options, config, selectSearchResultToDisplayFilterOptions));
+      onMenuEntrySelected(resultElement, handleEventWithEntriesAndMenu(entry.options, menu, selectSearchResultToDisplayFilterOptions));
+      onMenuEntryChosen(resultElement, handleEventWithEntriesAndMenu(entry.options, menu, selectSearchResultToDisplayFilterOptions));
     }
     addMainMenuNavigationHandlers(resultElement, config);
   }
@@ -827,6 +925,11 @@ searchmenu.SearchMenuUI = (function () {
 
   function isMenuEntryWithOptions(entry) {
     return typeof entry.options !== "undefined";
+  }
+
+  function selectedFilter(entry, view) {
+    var category = getPropertyValueWithUndefinedDefault(entry, "category", "");
+    return getListEntryByFieldName(category, entry.fieldName, view.listParentElementId);
   }
 
   function isMenuEntryWithDefault(entry) {
@@ -904,14 +1007,14 @@ searchmenu.SearchMenuUI = (function () {
 
   /**
    * @param {Object[]} entries raw data of the entry
-   * @param {module:searchmenu.SearchMenuConfig} config search configuration
+   * @param {module:searchmenu.SearchMenuUI} menu current search menu
    * @param {EventListener} eventHandler event handler
    * @protected
    * @memberof module:searchmenu.SearchMenuUI
    */
-  function handleEventWithEntriesAndConfig(entries, config, eventHandler) {
+  function handleEventWithEntriesAndMenu(entries, menu, eventHandler) {
     return function (event) {
-      eventHandler(event, entries, config);
+      eventHandler(event, entries, menu);
     };
   }
 
@@ -1115,24 +1218,26 @@ searchmenu.SearchMenuUI = (function () {
   /**
    * Gets called when a filter option is selected and copies it into the filter view, where all selected filters are collected.
    * @param {Event} event 
-   * @param {DescribedEntry} entries 
-   * @param {module:searchmenu.SearchMenuConfig} config 
+   * @param {DescribedEntry} entries
+   * @param {module:searchmenu.SearchMenuUI} menu current search menu
    * @protected
    * @memberof module:searchmenu.SearchMenuUI
    */
-  function selectFilterOption(event, entries, config) {
+  function selectFilterOption(event, entries, menu) {
     var selectedEntry = getEventTarget(event);
     var selectedEntryData = findSelectedEntry(selectedEntry.id, entries, sameFilterOption);
-    createFilterOption(selectedEntryData, entries, config.filtersView, config, false);
+    createFilterOption(selectedEntryData, entries, menu, false);
     preventDefaultEventHandling(event);
     returnToMainMenu(event);
+    menu.repeatSearch();
   }
 
-  function createFilterOption(selectedEntryData, entries, view, config, isDefault) {
+  function createFilterOption(selectedEntryData, entries, menu, isDefault) {
+    var config = menu.config;
+    var view = config.filtersView;
     var filterElements = getListElementCountOfType(view.listEntryElementIdPrefix);
     var filterElementId = view.listEntryElementIdPrefix + "--" + (filterElements + 1);
-    var filterCategory = getPropertyValueWithUndefinedDefault(selectedEntryData, "category", "");
-    var filterElement = getListEntryByFieldName(filterCategory, selectedEntryData.fieldName, view.listParentElementId);
+    var filterElement = selectedFilter(selectedEntryData, view);
     var isAlreadyExistingFilter = filterElement != null;
     if (isAlreadyExistingFilter) {
       return updateFilterOption(filterElement, selectedEntryData, view, config);
@@ -1142,14 +1247,14 @@ searchmenu.SearchMenuUI = (function () {
     addClass(resolveStyleClasses(selectedEntryData, view, config.resolveTemplate), filterElement);
     forEachIdElementIncludingChildren(filterElement, config.onCreatedElement);
 
-    onFilterMenuEntrySelected(filterElement, handleEventWithEntriesAndConfig(entries, config, selectSearchResultToDisplayFilterOptions));
+    onFilterMenuEntrySelected(filterElement, handleEventWithEntriesAndMenu(entries, menu, selectSearchResultToDisplayFilterOptions));
     addMainMenuNavigationHandlers(filterElement, config);
 
     if (isDefault) {
       filterElement.defaultFilter = { entry: selectedEntryData, isSelected: true };
-      addDefaultFilterOptionModificationHandler(filterElement, entries, config);
+      addDefaultFilterOptionModificationHandler(filterElement, entries, menu);
     } else {
-      addFilterOptionModificationHandler(filterElement, entries, config);
+      addFilterOptionModificationHandler(filterElement, menu);
     }
     return filterElement;
   }
@@ -1166,23 +1271,35 @@ searchmenu.SearchMenuUI = (function () {
     return filterElement;
   }
 
-  function addFilterOptionModificationHandler(filterElement, entries, config) {
-    onSpaceKey(filterElement, toggleFilterEntry);
-    onFilterMenuEntryRemoved(filterElement, handleEventWithConfig(config, removeFilterElement));
+  function addFilterOptionModificationHandler(filterElement, menu) {
+    // Replacing the contents of a filter keeps its existing key handlers.
+    if (filterElement.hasModificationHandlers) {
+      return;
+    }
+    filterElement.hasModificationHandlers = true;
+    onSpaceKey(filterElement, function (event) {
+      toggleFilterEntry(event, menu);
+    });
+    onFilterMenuEntryRemoved(filterElement, function (event) {
+      removeFilterElement(event, menu);
+    });
   }
 
-  function addDefaultFilterOptionModificationHandler(filterElement, entries, config) {
+  function addDefaultFilterOptionModificationHandler(filterElement, entries, menu) {
     // Bind once. Space follows the current selection, but deletion always restores the default.
     onSpaceKey(filterElement, function (event) {
       if (filterElement.defaultFilter.isSelected) {
-        selectSearchResultToDisplayFilterOptions(event, entries, config);
+        selectSearchResultToDisplayFilterOptions(event, entries, menu);
       } else {
-        toggleFilterEntry(event, config);
+        toggleFilterEntry(event, menu);
       }
     });
     onFilterMenuEntryRemoved(filterElement, function (event) {
       preventDefaultEventHandling(event);
-      updateFilterOption(filterElement, filterElement.defaultFilter.entry, config.filtersView, config);
+      if (!filterElement.defaultFilter.isSelected) {
+        updateFilterOption(filterElement, filterElement.defaultFilter.entry, menu.config.filtersView, menu.config);
+        menu.repeatSearch();
+      }
     });
   }
 
@@ -1225,6 +1342,18 @@ searchmenu.SearchMenuUI = (function () {
       return defaultValue;
     } 
     return object[propertyName];
+  }
+
+  function resolvePageVariables(template) {
+    return template.replace(/\{\{(domain|baseurl)\}\}/g, function (variable, name) {
+      if (name === "domain") {
+        return window.location.host;
+      }
+      // Resolve against the document base, including a <base href> if present.
+      var base = document.createElement("a");
+      base.href = ".";
+      return base.href;
+    });
   }
 
   /**
@@ -1324,18 +1453,19 @@ searchmenu.SearchMenuUI = (function () {
     return null;
   }
 
-  function selectSearchResultToDisplayDetails(event, entries, config) {
-    hideSubMenus(config);
-    selectSearchResultToDisplaySubMenu(event, entries, config.detailView, config);
+  function selectSearchResultToDisplayDetails(event, entries, menu) {
+    hideSubMenus(menu.config);
+    selectSearchResultToDisplaySubMenu(event, entries, menu.config.detailView, menu);
     preventDefaultEventHandling(event);
   }
 
-  function selectSearchResultToDisplayFilterOptions(event, entries, config) {
-    hideSubMenus(config);
-    selectSearchResultToDisplaySubMenu(event, entries, config.filterOptionsView, config);
+  function selectSearchResultToDisplayFilterOptions(event, entries, menu) {
+    hideSubMenus(menu.config);
+    selectSearchResultToDisplaySubMenu(event, entries, menu.config.filterOptionsView, menu);
   }
 
-  function selectSearchResultToDisplaySubMenu(event, entries, subMenuView, config) {
+  function selectSearchResultToDisplaySubMenu(event, entries, subMenuView, menu) {
+    var config = menu.config;
     clearAllEntriesOfElementWithId(subMenuView.listParentElementId);
     var selectedElement = getEventTarget(event);
 
@@ -1351,7 +1481,7 @@ searchmenu.SearchMenuUI = (function () {
 
       if (subMenuView.isSelectableFilterOption) {
         addSubMenuNavigationHandlers(subMenuElement);
-        onSubMenuEntrySelected(subMenuElement, handleEventWithEntriesAndConfig(entries, config, selectFilterOption));
+        onSubMenuEntrySelected(subMenuElement, handleEventWithEntriesAndMenu(entries, menu, selectFilterOption));
       }
       if (subMenuIndex === 0) {
         subMenuFirstEntry = subMenuElement;
@@ -1385,7 +1515,9 @@ searchmenu.SearchMenuUI = (function () {
     var subMenuEntryToExitProperties = extractListElementIdProperties(subMenuEntryToExit.id);
     var mainMenuEntryToSelect = document.getElementById(subMenuEntryToExitProperties.mainMenuId);
     subMenuEntryToExit.blur();
-    mainMenuEntryToSelect.focus();
+    if (mainMenuEntryToSelect) {
+      mainMenuEntryToSelect.focus();
+    }
     hideViewOf(subMenuEntryToExit);
   }
 
@@ -1462,16 +1594,18 @@ searchmenu.SearchMenuUI = (function () {
    * @protected
    * @memberof module:searchmenu.SearchMenuUI
    */
-  function toggleFilterEntry(event) {
+  function toggleFilterEntry(event, menu) {
     preventDefaultEventHandling(event);
     var filterElement = getEventTarget(event);
     toggleClass("inactive", filterElement);
+    menu.repeatSearch();
   }
 
-  function removeFilterElement(event, config) {
+  function removeFilterElement(event, menu) {
     preventDefaultEventHandling(event);
-    focusPreviousSearchResult(event, config);
+    focusPreviousSearchResult(event, menu.config);
     removeChildElement(event);
+    menu.repeatSearch();
   }
 
   /**
@@ -1575,12 +1709,9 @@ searchmenu.SearchMenuUI = (function () {
    * @memberof module:searchmenu.SearchMenuUI
    */
   function createListEntryInnerHtmlText(entry, view, id, resolveTemplate) {
-    //TODO could support template inside html e.g. referenced by id (with convention over code)
     //TODO should limit length of resolved variables
-    var text = resolveTemplate(view.listEntryTextTemplate, entry);
-    if (typeof entry.summaries !== "undefined") {
-      text = resolveTemplate(view.listEntrySummaryTemplate, entry);
-    }
+    var template = typeof entry.summaries === "undefined" ? view.listEntryTextTemplate : view.listEntrySummaryTemplate;
+    var text = resolveTemplate(template, entry);
     var json = JSON.stringify(entry); //needs to be without spaces
     text += '<p id="' + id + '--fields" style="display: none">' + json + "</p>";
     return text;
@@ -1647,7 +1778,10 @@ searchmenu.SearchMenuUI = (function () {
    * @memberof module:searchmenu.SearchMenuUI
    */
   function hide(elementId) {
-    hideElement(document.getElementById(elementId));
+    var element = document.getElementById(elementId);
+    if (element) {
+      hideElement(element);
+    }
   }
 
   /**

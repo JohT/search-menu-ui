@@ -52,7 +52,6 @@
 - specialized filters for numeric limits
 - specialized filters for date and time
 - paging
-- configuration in html
 - TODO comments inside the code contain further ideas.  
 They start with "should" (higher priority) and "could" (lower priority) and might become fully described issues.
 
@@ -127,6 +126,27 @@ If e.g. "Account Overview" is selected, a click on the first result will open th
 Since navigation targets are searchable, it is possible to search for a field inside the application, listing the views where it can be found, selecting the right one and then searching
 for e.g. an account, that should be shown in the previously selected view. Since the url templates are all provided by data, only data needs to be updated when a url changes.
 
+### Repeat a search when filters change
+
+By default, selecting a filter does not send another request.
+To repeat the current search when a filter is selected, toggled, removed or reset to its default,
+call `.waitBeforeRepeatedSearch(300)` on the builder before `.start()`.
+
+The delay in milliseconds restarts after each change, so several choices can share one request.
+Both `300` and `"300"` set a 300 ms delay. Use `0` to search on the next timer tick.
+The menu keeps your selection when a response includes a default for the same filter.
+If leaving the search area cancels a pending search, returning to it retries the search
+with the current text and filters. The menu ignores late responses from cancelled searches.
+
+### Page variables in URL templates
+
+In a filter's `urltemplate`, `{{domain}}` is the current host including the port.
+`{{baseurl}}` is the document directory with a trailing slash, respecting `<base href>`.
+For example, on `https://example.org:8443/shop/index.html`,
+`{{baseurl}}item/{{value}}` links to `https://example.org:8443/shop/item/42` for a result with value `42`.
+These two page variables take precedence over result fields named `domain` or `baseurl`.
+Other variables still use the configured template resolver.
+
 ### HTML Elements
 
 The HTML of the example, that is included in this repository, is essentially this:
@@ -149,6 +169,26 @@ The HTML of the example, that is included in this repository, is essentially thi
 
 These are the default IDs in the default structure, that doesn't need additional configuration.
 A detailed description of everything that can be configured can be found in the [SearchMenuAPI JSDoc](https://joht.github.io/search-menu-ui/docs/module-searchmenu.SearchMenuAPI.html).
+
+### Templates in HTML
+
+The four lists above accept optional templates for ordinary entries, summaries and CSS classes.
+For example, replace the results list with:
+
+```html
+<ul id="searchmatches"
+    data-entry-template="{{displayName}}"
+    data-summary-template="{{summaries[0].value}}"
+    data-class-template="result {{category}}"></ul>
+```
+
+The menu reads these attributes at `start()`. Missing or empty attributes keep the defaults.
+Each template set through `resultsView()`, `detailView()`, `filtersView()` or `filterOptionsView()`
+overrides only its matching HTML attribute. For example, setting `listEntryTextTemplate` in
+JavaScript still lets the list supply `data-summary-template` and `data-class-template`.
+
+**Never put user input in these attributes.** Use only trusted templates. The menu inserts
+resolved entry and summary markup into the page using `innerHTML`.
 
 ## Flow Chart
 
