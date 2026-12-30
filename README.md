@@ -200,7 +200,7 @@ Other variables still use the configured template resolver.
 The HTML of the example, that is included in this repository, is essentially this:
 
 ```html
-<div id="searcharea">
+<div id="searcharea" class="searcharea">
     <input type="text" id="searchinputtext"/><br>
     <div id="searchresults">
         <ul id="searchmatches"></ul>
