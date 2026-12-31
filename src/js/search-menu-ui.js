@@ -221,6 +221,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
  * @callback module:searchmenu.SearchService
  * @param {Object} searchParameters object that contains all parameters as properties. It will be converted to JSON.
  * @param {module:searchmenu.SearchServiceResultAvailable} onSearchResultsAvailable will be called when search results are available.
+ * @param {Function} [onSearchFailed] receives the response text and HTTP status on failure.
  */
 
 /**
@@ -266,6 +267,7 @@ searchmenu.SearchViewDescriptionBuilder = (function () {
  * @property {module:searchmenu.NavigateToFunction} navigateTo this function will be called to navigate to a selected search result url.
  * @property {string} searchAreaElementId id of the whole search area (default="searcharea")
  * @property {string} inputElementId id of the search input field (default="searchinputtext")
+ * @property {string} [noResultsMessage="no results found"] plain text for empty results and HTTP 404
  * @property {module:searchmenu.SearchViewDescription} resultsView describes the main view containing the search results
  * @property {module:searchmenu.SearchViewDescription} detailView describes the details view
  * @property {module:searchmenu.SearchViewDescription} filterOptionsView describes the filter options view
@@ -284,8 +286,9 @@ searchmenu.SearchMenuAPI = (function () {
    * @alias module:searchmenu.SearchMenuAPI
    */
   function SearchMenuApiBuilder() {
+    var defaultNoResultsMessage = "no results found";
     this.config = {
-      triggerSearch: function (/* searchParameters, onSearchResultsAvailable */) {
+      triggerSearch: function (/* searchParameters, onSearchResultsAvailable, onSearchFailed */) {
         throw new Error("search service needs to be defined.");
       },
       convertData: function (sourceData) {
@@ -307,6 +310,7 @@ searchmenu.SearchMenuAPI = (function () {
       searchAreaElementId: "searcharea",
       inputElementId: "searchinputtext",
       searchTextParameterName: "searchtext",
+      noResultsMessage: defaultNoResultsMessage,
       resultsView: defaultResultsView(),
       detailView: defaultDetailView(),
       filterOptionsView: defaultFilterOptionsView(),
@@ -435,6 +439,15 @@ searchmenu.SearchMenuAPI = (function () {
      */
     this.searchTextParameterName = function (value) {
       this.config.searchTextParameterName = withDefault(value, "searchtext");
+      return this;
+    };
+    /**
+     * Sets the plain text shown when a search returns no results or HTTP 404.
+     * @param {String} [message="no results found"]
+     * @returns module:searchmenu.SearchMenuAPI
+     */
+    this.noResultsMessage = function (message) {
+      this.config.noResultsMessage = withDefault(message, defaultNoResultsMessage);
       return this;
     };
     /**
@@ -712,7 +725,7 @@ searchmenu.SearchMenuUI = (function () {
      */
     this.config = config;
     /**
-     * Search text that correspondents to the currently shown results.
+     * Search text of the latest scheduled or displayed search.
      * @type {String}
      * @protected 
      */
@@ -732,6 +745,7 @@ searchmenu.SearchMenuUI = (function () {
 
     var menu = this;
     var search = document.getElementById(config.inputElementId);
+    var composing = false;
     var pendingSearch = null;
     var resumeOnFocus = false;
 
@@ -743,11 +757,11 @@ searchmenu.SearchMenuUI = (function () {
     function scheduleSearch(text, delay) {
       cancelSearch();
       menu.currentSearchText = text;
-      function onResults(jsonResult) {
+      function onResults(jsonResult, httpStatus) {
         // A response for an earlier query or filter selection may arrive last.
         if (pendingSearch === onResults) {
           pendingSearch = null;
-          displayResults(config.convertData(jsonResult), menu);
+          displayResults(httpStatus === 404 ? [] : config.convertData(jsonResult), menu);
         }
       }
       pendingSearch = text ? onResults : null;
@@ -763,18 +777,32 @@ searchmenu.SearchMenuUI = (function () {
     };
 
     onEscapeKey(search, function (event) {
+      if (composing) {
+        return;
+      }
       cancelSearch();
       menu.currentSearchText = "";
       getEventTarget(event).value = "";
       hideMenu(config);
     });
     onArrowDownKey(search, handleEventWithConfig(config, focusFirstResult));
-    addEvent("keyup", search, function (event) {
-      var text = getEventTarget(event).value;
-      if (text !== menu.currentSearchText || text === "") {
-        scheduleSearch(text, config.waitBeforeSearch);
-      }
+    addEvent("compositionstart", search, function () {
+      composing = true;
+      cancelSearch();
+      menu.currentSearchText = null;
     });
+    addEvent("compositionend", search, function () {
+      composing = false;
+      searchIfChanged();
+    });
+    addEvent("input", search, searchIfChanged);
+    addEvent("keyup", search, searchIfChanged); // Fallback for browsers without input events.
+
+    function searchIfChanged() {
+      if (!composing && search.value !== menu.currentSearchText) {
+        scheduleSearch(search.value, config.waitBeforeSearch);
+      }
+    }
 
     var searchareaElement = document.getElementById(config.searchAreaElementId);
     addEvent("focusin", searchareaElement, function () {
@@ -786,7 +814,6 @@ searchmenu.SearchMenuUI = (function () {
         }
       }
       if (search.value !== "") {
-        //TODO should only show results if there are some
         //TODO could add a "spinner" when search is running
         show(config.resultsView.viewElementId);
       }
@@ -824,11 +851,24 @@ searchmenu.SearchMenuUI = (function () {
     searchParameters[config.searchTextParameterName] = searchText;
     config.addPredefinedParametersTo(searchParameters);
     //TODO could provide optional build in search text highlighting
-    config.triggerSearch(searchParameters, onResults);
+    config.triggerSearch(searchParameters, onResults, function (resultText, httpStatus) {
+      if (httpStatus === 404) {
+        onResults(null, httpStatus);
+      }
+    });
     //TODO should provide some info if search fails (service temporary unavailable, ...)
   }
 
   function displayResults(jsonResults, menu) {
+    if (jsonResults.length === 0) {
+      var view = menu.config.resultsView;
+      var message = document.createElement(view.listEntryElementTag);
+      message.className = "noresults";
+      message.setAttribute("role", "status");
+      message.appendChild(document.createTextNode(menu.config.noResultsMessage));
+      document.getElementById(view.listParentElementId).appendChild(message);
+      return;
+    }
     for (var index = 0; index < jsonResults.length; index += 1) {
       addResult(jsonResults[index], index + 1, menu);
     }

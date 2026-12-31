@@ -190,6 +190,21 @@ JavaScript still lets the list supply `data-summary-template` and `data-class-te
 **Never put user input in these attributes.** Use only trusted templates. The menu inserts
 resolved entry and summary markup into the page using `innerHTML`.
 
+### No results message
+
+If the converted result list is empty or the HTTP search service returns 404, the results panel shows `no results found`.
+To customize this plain text message, add `noResultsMessage` to the configuration before `start()`:
+
+```javascript
+new searchmenu.SearchMenuAPI()
+  .searchService(httpSearchClient.search)
+  .templateResolver(resolveTemplate)
+  .noResultsMessage("No matches found")
+  .start();
+```
+
+The message uses the `noresults` CSS class and is skipped by keyboard navigation.
+
 ## Flow Chart
 
 This flow chart visualizes what happens, when search text is entered:

@@ -368,6 +368,24 @@ describe("Search menu with a page and a search service", function () {
       expect(document.getElementById("searchresults").className).not.toContain("show");
     });
 
+    it("should ignore stale empty results and 404s when filters change for the same text", function () {
+      api.waitBeforeRepeatedSearch(0).start();
+      type("book");
+      service.and.stub();
+      choose(1, 1);
+      jasmine.clock().tick(1);
+      var filtered = service.calls.mostRecent().args;
+      press("filter--1", "Delete");
+      jasmine.clock().tick(1);
+      var matches = document.getElementById("searchmatches");
+      filtered[1]([]);
+      expect(matches.children.length).toEqual(0);
+      service.calls.mostRecent().args[1]([{ displayName: "Current" }]);
+      filtered[2]("Not Found", 404);
+      expect(matches.children.length).toEqual(1);
+      expect(matches.textContent).toContain("Current");
+    });
+
     it("should ignore an older response arriving after a repeat", function () {
       api.waitBeforeRepeatedSearch(0).start();
       type("book");

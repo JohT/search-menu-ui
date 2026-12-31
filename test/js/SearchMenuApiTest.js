@@ -18,6 +18,12 @@ describe("search.js SearchMenuApi", function () {
       document.getElementById = jasmine.createSpy("HTML Element").and.returnValue(dummyElement);
     });
 
+    it("should configure the no results message and restore its default", function () {
+      var api = searchMenuApiUnderTest.noResultsMessage("Nothing here");
+      expect(api.config.noResultsMessage).toEqual("Nothing here");
+      expect(api.noResultsMessage("").config.noResultsMessage).toEqual("no results found");
+    });
+
     describe("fails when mandatory functions are not set and", function () {
       it("should throw an exception if no search service had been set", function () {
         var resultingSearchUi = searchMenuApiUnderTest.start();
