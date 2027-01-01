@@ -541,6 +541,22 @@ describe("Search menu with a page and a search service", function () {
       expect(JSON.parse(byId("result--1--fields").textContent).value).toBe("A🌲BC");
     });
 
+    it("should hide the entry data even when setAttribute ignores inline styles", function () {
+      // IE 5–7 ignore the style attribute set this way.
+      spyOn(window.Element.prototype, "setAttribute").and.callThrough()
+        .withArgs("style", jasmine.any(String)).and.stub();
+      results = [choices("color", ["blue", "red"])];
+      api.start();
+      type("book");
+      expect(byId("result--1--fields").style.display).toBe("none");
+      press("result--1", "ArrowRight");
+      expect(byId("result--1--filter--1--fields").style.display).toBe("none");
+      press("result--1--filter--1", "Enter");
+      var fields = byId("filter--1--fields");
+      expect(fields.style.display).toBe("none");
+      expect(JSON.parse(fields.textContent)).toEqual(results[0].options[0]);
+    });
+
     it("should keep hidden data when a limit cuts through markup in a submenu or filter", function () {
       var values = ['<em title="a">blue</em>', '<b title="b">red &amp; white</b>'];
       results = [choices("color", values)];

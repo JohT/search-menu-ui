@@ -2039,7 +2039,7 @@ searchmenu.SearchMenuUI = (function () {
     // A truncated tag in the visible text must never swallow the original data.
     var fields = document.createElement("p");
     fields.id = element.id + "--fields";
-    fields.setAttribute("style", "display: none");
+    fields.style.display = "none";
     fields.appendChild(document.createTextNode(JSON.stringify(entry)));
     element.appendChild(fields);
   }
