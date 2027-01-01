@@ -50,7 +50,7 @@
 ### Might be added in future
 
 - specialized filters for numeric limits
-- specialized filters for date and time
+- specialized filters for time of day
 - paging
 - TODO comments inside the code contain further ideas.  
 They start with "should" (higher priority) and "could" (lower priority) and might become fully described issues.
@@ -138,6 +138,54 @@ The menu keeps your selection when a response includes a default for the same fi
 If leaving the search area cancels a pending search, returning to it retries the search
 with the current text and filters. The menu ignores late responses from cancelled searches.
 
+### Progress and result text
+
+During a request, the search area has `aria-busy="true"`. To show a thin progress line
+after 120 ms, load `styles/search.css` and give the search container the class `searcharea`.
+The line stays still when reduced motion is requested. A custom search service can call
+its optional third argument, `onSearchFailed(message, status)`, to end a failed request.
+
+Use `.highlightTag("em")` to emphasize literal matches in result text, ignoring case.
+The other supported tags are `strong`, `b` and `mark`. Highlighting is off by default.
+Attributes, the hidden fields and existing emphasis are left alone.
+
+Limit the number of characters per field in a result, summary, filter or detail template.
+For example, `<span title="{{value}}">{{value?limit=20}}</span>` shows up to 20 characters
+and appends `...` only if more remain. The full value is still available to the search service.
+Use this option for plain text fields. It does not sanitize HTML.
+
+### Filter controls
+
+Add these calls before `start()` to show each selected filter once and offer direct actions:
+
+```javascript
+.hideSelectedFilters()
+.filterActions({ disable: "Disable", enable: "Enable", remove: "Remove", reset: "Reset" })
+```
+
+Both settings are optional. Use `.filterActions()` for the English labels above.
+A disabled filter remains editable but is omitted from the next request. A default cannot
+be removed. After changing it, use Reset to restore the original selection.
+When a filter leaves the results, focus moves to the selected filter. Later responses can update
+its options without changing the selected value. Removing the filter restores the result
+in its original position if it was in the latest response.
+
+### Date ranges
+
+A filter such as `{ fieldName: "bookingDate", displayName: "Booked", options: [] }`
+uses the built-in date editor. The names `date`, `...Date`, `..._date` and `...-date`
+are recognized by default. Fields with a list of options keep their usual menu.
+Enter the inclusive start and end dates and press Apply. The next search receives
+one parameter, for example `bookingDate: "2024-02-29/2024-03-02"`. Dates are never converted
+to the local time zone.
+
+Pass a predicate to `.dateFilter(function (field) { return field.fieldName === "posted"; })`
+to choose other fields. An optional second function `render(container, field, apply)`
+can replace the two date inputs. Read the current interval from `field.value` and call
+`apply("2024-02-29", "2024-03-02")` when the user confirms. It returns false for invalid
+or reversed ranges. Return the first focusable control for keyboard navigation.
+Use `.dateFilter(function () { return false; })` to turn detection off.
+
 ### Page variables in URL templates
 
 In a filter's `urltemplate`, `{{domain}}` is the current host including the port.
@@ -152,7 +200,7 @@ Other variables still use the configured template resolver.
 The HTML of the example, that is included in this repository, is essentially this:
 
 ```html
-<div id="searcharea">
+<div id="searcharea" class="searcharea">
     <input type="text" id="searchinputtext"/><br>
     <div id="searchresults">
         <ul id="searchmatches"></ul>
